@@ -4,362 +4,394 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SunAudit: test the engineering behind a solar quote</title>
-<script src="https://cdn.tailwindcss.com"></script>
+<meta name="description" content="A solar quote is a promise. SunAudit tests the engineering behind it.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="/static/app.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/collapse@3.14.1/dist/cdn.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<style>
-  [x-cloak] { display: none !important; }
-  .snip { font-family: ui-monospace, monospace; background: #f1f5f9; border-left: 3px solid #94a3b8; padding: 2px 6px; white-space: pre-wrap; }
-  @media print {
-    body { background: #fff !important; color: #000; }
-    .no-print { display: none !important; }
-    .print-only { display: block !important; }
-    .card { box-shadow: none !important; border: 1px solid #cbd5e1; break-inside: avoid; }
-    .detail { display: block !important; }
-    canvas { max-height: 260px; }
-  }
-  .print-only { display: none; }
-</style>
+<link rel="stylesheet" href="/static/app.css">
 </head>
-<body class="bg-slate-900 min-h-screen text-slate-800" x-data="sunaudit()" x-init="init()">
-<div class="max-w-6xl mx-auto px-3 sm:px-6 py-6 space-y-5">
+<body x-data="sunaudit()" x-init="init()">
+<div class="sky-bg"></div><div class="stars"></div><div class="grain"></div>
+<div id="lightsout" aria-hidden="true"></div>
 
-  <!-- Header -->
-  <header class="text-white space-y-1">
-    <div class="flex items-center justify-between gap-3 flex-wrap">
-      <h1 class="text-3xl font-extrabold tracking-tight">☀️ SunAudit</h1>
-      <button x-show="result" x-cloak @click="window.print()" class="no-print text-sm bg-white/10 hover:bg-white/20 rounded-lg px-3 py-2">🖨️ Print report</button>
+<div class="screen max-w-6xl mx-auto px-4 sm:px-6">
+
+  <!-- Nav -->
+  <nav class="flex items-center justify-between py-5">
+    <a href="/" class="flex items-center gap-2 font-display font-semibold text-lg">
+      <svg viewBox="0 0 32 32" class="w-7 h-7" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#0b1530" stroke="rgba(255,255,255,.2)"/><path d="M22 18.5A7.5 7.5 0 1 1 13.5 10a5.8 5.8 0 0 0 8.5 8.5z" fill="#FBBF24"/></svg>
+      SunAudit
+    </a>
+    <div class="flex items-center gap-2" x-show="result" x-cloak>
+      <button class="btn btn-sm" @click="print()" x-html="icon('printer','icon icon-sm') + '<span class=\'hidden sm:inline\'>Print report</span>'" aria-label="Print report"></button>
     </div>
-    <p class="text-lg text-slate-200">A solar quote is a promise. SunAudit tests the engineering behind it.</p>
-    <p class="text-sm text-slate-400 max-w-3xl">SunAudit reads a vendor's solar quote, tests the quoted system against electrical constraints, simulates 24 hours of operation, shows its working for every finding, and turns what the vendor didn't disclose into questions to resolve before paying. It never treats an unknown as a fact.</p>
+  </nav>
+
+  <!-- Hero -->
+  <header class="pt-6 sm:pt-12 pb-10">
+    <p class="eyebrow mb-4">Solar quote audit · Lagos</p>
+    <h1 class="text-4xl sm:text-6xl font-bold leading-[1.02] max-w-4xl">A solar quote is a promise.<br><span class="text-slate-400">SunAudit tests the engineering behind it.</span></h1>
+    <p class="mt-5 text-base sm:text-lg muted max-w-2xl">Paste the vendor's WhatsApp quote. SunAudit checks it against electrical limits, plays out your night hour by hour, and turns what the vendor left out into questions to ask before you pay.</p>
+
+    <div class="mt-8 grid lg:grid-cols-5 gap-4">
+      <!-- Drop zone -->
+      <div class="lg:col-span-3 glass p-3">
+        <div class="dropzone p-4" :class="dragOver && 'over'"
+             @dragover.prevent="dragOver = true" @dragleave.prevent="dragOver = false" @drop.prevent="onDrop($event)">
+          <div class="flex items-center gap-2 mb-2 dim text-sm">
+            <span x-html="icon('upload','icon icon-sm')"></span>
+            <span>Paste the quote text, drop a screenshot, or <button class="underline underline-offset-2 hover:text-white" @click="$refs.file.click()">choose an image</button></span>
+          </div>
+          <label for="quote" class="sr-only">Paste the quote from WhatsApp</label>
+          <textarea id="quote" x-model="quoteText" rows="6" @paste="onPaste($event)" placeholder="e.g. 5kva inverter, 2 batteries, 4 panels, 24/7 light, 3.1m"></textarea>
+          <input type="file" accept="image/png,image/jpeg" class="hidden" x-ref="file" @change="onFile($event.target.files[0])">
+          <div x-show="imageName" x-cloak class="mt-2 text-xs muted flex items-center gap-2"><span x-html="icon('image','icon icon-sm')"></span><span x-text="imageName"></span>
+            <button class="underline" @click="clearImage()">remove</button></div>
+        </div>
+        <div class="flex items-center justify-between gap-3 mt-3 px-1 flex-wrap">
+          <p class="text-xs dim">Read by Google Gemini. Every value keeps the exact words it came from.</p>
+          <button class="btn btn-primary" @click="auditPasted()" :disabled="loading">
+            <span x-html="icon('scan','icon icon-sm')"></span><span x-text="loading ? 'Reading…' : 'Audit this quote'"></span></button>
+        </div>
+        <div x-show="error" x-cloak role="alert" class="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-200 text-sm p-3" x-text="error"></div>
+      </div>
+
+      <!-- Demo cards -->
+      <div class="lg:col-span-2 flex flex-col gap-3">
+        <p class="eyebrow">Or try a sample quote</p>
+        <template x-for="d in demos" :key="d.id">
+          <button class="demo-card glass p-4 flex items-start gap-3" :class="activeDemo === d.id && 'active'" @click="loadDemo(d)">
+            <span class="mt-1 w-2.5 h-2.5 rounded-full flex-none" :class="{ 'bg-fail': d.id==='fails', 'bg-warn': d.id==='missing', 'bg-pass': d.id==='passes' }"></span>
+            <span class="flex-1">
+              <span class="block font-display font-semibold text-base" x-text="demoTeaser(d)"></span>
+              <span class="block text-xs dim mt-0.5" x-text="demoSub(d)"></span>
+            </span>
+            <span class="text-xs dim self-center">Audit →</span>
+          </button>
+        </template>
+        <template x-if="!demos.length"><div class="space-y-3"><div class="skeleton h-16"></div><div class="skeleton h-16"></div><div class="skeleton h-16"></div></div></template>
+      </div>
+    </div>
+
+    <!-- How it works -->
+    <div class="mt-12 grid sm:grid-cols-3 gap-4">
+      <div class="glass-2 p-5">
+        <svg viewBox="0 0 24 24" class="icon icon-lg text-sky-300"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path class="anim-scan" d="M6 5h12"/></svg>
+        <h3 class="mt-3 font-semibold">1. Read the quote</h3>
+        <p class="text-sm dim mt-1">Every spec is pulled out with the exact words it came from. Anything not written down is flagged, never guessed.</p>
+      </div>
+      <div class="glass-2 p-5">
+        <svg viewBox="0 0 24 24" class="icon icon-lg text-amber-300 anim-drift"><path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.6 6.6 0 0 0 9.7 9.7z"/></svg>
+        <h3 class="mt-3 font-semibold">2. Play the night</h3>
+        <p class="text-sm dim mt-1">Electrical checks and a 24-hour simulation, 15 minutes at a time. You see the exact minute the power runs out.</p>
+      </div>
+      <div class="glass-2 p-5">
+        <svg viewBox="0 0 24 24" class="icon icon-lg text-emerald-300"><rect x="4" y="3" width="16" height="18" rx="2"/><path class="anim-tick" d="M8 12.5l3 3 5-6"/></svg>
+        <h3 class="mt-3 font-semibold">3. Ask before you pay</h3>
+        <p class="text-sm dim mt-1">What the vendor left out becomes a short list of questions, ranked by how much each one changes the answer.</p>
+      </div>
+    </div>
   </header>
 
-  <!-- Input -->
-  <section class="card bg-white rounded-2xl shadow p-4 space-y-3 no-print">
-    <div class="flex flex-wrap gap-2 items-center">
-      <span class="text-sm font-semibold text-slate-500 mr-1">Try a demo quote:</span>
-      <template x-for="d in demos" :key="d.id">
-        <button @click="loadDemo(d)" :class="activeDemo===d.id ? 'bg-slate-900 text-white' : 'bg-slate-100 hover:bg-slate-200'"
-          class="text-sm rounded-lg px-3 py-2 font-medium" x-text="d.name"></button>
-      </template>
-    </div>
-    <label class="block text-sm font-semibold text-slate-600">Paste the quote from WhatsApp</label>
-    <textarea x-model="quoteText" rows="5" class="w-full rounded-lg border border-slate-300 p-3 text-sm font-mono" placeholder="e.g. 5kva inverter, 2 batteries, 4 panels, 24/7 light, 3.1m"></textarea>
-    <div class="flex flex-wrap gap-2 items-center">
-      <button @click="extractAndAudit()" :disabled="loading" class="bg-slate-900 text-white rounded-lg px-4 py-2 font-semibold disabled:opacity-50">
-        <span x-text="loading ? 'Working…' : 'Audit'"></span></button>
-      <span class="text-xs text-slate-500" x-show="activeDemo">Demo quotes use pre-read specs, so they work without the AI reader.</span>
-    </div>
-    <div x-show="error" x-cloak class="bg-amber-50 border border-amber-300 text-amber-900 rounded-lg p-3 text-sm" x-text="error"></div>
-
-    <!-- Toggles -->
-    <div class="flex flex-wrap gap-2 items-center pt-2 border-t border-slate-100">
-      <span class="text-sm font-semibold text-slate-500 mr-1">Loads tonight:</span>
-      <template x-for="k in Object.keys(catalog)" :key="k">
-        <button @click="toggleAppliance(k)" :class="selected.includes(k) ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500 line-through'"
-          class="text-xs rounded-full px-3 py-1.5 font-medium" :title="catalog[k].running_w + ' W, assumed'"
-          x-text="catalog[k].name + ' · ' + catalog[k].running_w + 'W'"></button>
-      </template>
-      <span class="text-sm font-semibold text-slate-500 ml-2 mr-1">Season:</span>
-      <template x-for="s in ['december','august']" :key="s">
-        <button @click="setSeason(s)" :class="season===s ? 'bg-slate-900 text-white' : 'bg-slate-100'"
-          class="text-xs rounded-full px-3 py-1.5 font-medium" x-text="s==='december' ? 'December (5.0 sun h)' : 'August rains (3.2 sun h)'"></button>
-      </template>
-    </div>
-  </section>
-
+  <!-- Results -->
   <template x-if="result">
-  <div class="space-y-5">
+  <main id="results" class="pb-16 space-y-5 scroll-mt-4">
 
-    <!-- Verdict banner -->
-    <section class="card rounded-2xl shadow p-5 text-white" :class="verdictBg(result.verdict)">
-      <div class="text-xs uppercase tracking-widest opacity-80">Verdict</div>
-      <div class="text-3xl sm:text-4xl font-black" x-text="result.verdict"></div>
-      <div class="mt-2 text-lg sm:text-xl font-semibold" x-text="result.headline"></div>
-      <div class="mt-1 text-sm opacity-90" x-show="result.promise">Vendor promised: <span class="italic font-semibold" x-text="'“' + result.promise + '”'"></span></div>
-      <div class="mt-1 text-sm opacity-90" x-text="result.verdict_reason"></div>
-      <div class="mt-1 text-sm opacity-90" x-text="result.scenarios.every(s => s.full_by_sunset) ? '☀️ Solar refills the battery to 100% by sunset.' : (result.scenarios.some(s => s.full_by_sunset) ? '☀️ Solar may not refill the battery by sunset in every scenario.' : '⚠️ Solar does not refill the battery to 100% by sunset, so the next night starts short.')"></div>
-      <div class="mt-1 text-xs opacity-75" x-text="'Season: ' + (result.season === 'december' ? 'December' : 'August') + ' · loads: ' + result.appliances.map(a => a.name).join(', ')"></div>
+    <!-- Verdict -->
+    <section class="verdict glass p-5 sm:p-7" :class="stamped && ('ring-' + verdictKey())" aria-live="polite">
+      <div x-show="!stamped" class="flex items-center gap-3 min-h-[120px]">
+        <span class="w-2 h-2 rounded-full bg-sky-300 animate-pulse"></span><span class="font-display text-xl muted" x-text="phaseText() || 'Auditing…'"></span>
+      </div>
+      <div id="verdict-body" x-show="stamped">
+        <div class="eyebrow">Verdict</div>
+        <div class="flex flex-wrap items-end gap-x-5 gap-y-1 mt-1">
+          <div class="verdict-word" :class="'v-' + verdictKey()" x-text="verdictWord()"></div>
+          <div class="font-display text-xl sm:text-3xl font-semibold pb-1" x-text="result.headline"></div>
+        </div>
+        <p class="mt-3 text-sm sm:text-base muted" x-show="result.promise">The vendor promised <span id="promise-strike" class="strike font-semibold text-white" x-text="'“' + result.promise + '”'"></span></p>
+        <p class="mt-1 text-sm dim" x-text="result.verdict_reason"></p>
+        <div class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="glass-2 p-3"><div class="text-2xl font-display font-semibold"><span :data-count="metric('hours')" data-dec="1" x-text="metric('hours').toFixed(1)"></span><span class="text-sm dim"> h</span></div><div class="text-xs dim">without power (worst case)</div></div>
+          <div class="glass-2 p-3"><div class="text-2xl font-display font-semibold"><span :data-count="metric('low')" x-text="metric('low')"></span><span class="text-sm dim">%</span></div><div class="text-xs dim">lowest battery charge</div></div>
+          <div class="glass-2 p-3"><div class="text-2xl font-display font-semibold" :class="metric('fails') && 'v-fail'"><span :data-count="metric('fails')" x-text="metric('fails')"></span></div><div class="text-xs dim">checks failed</div></div>
+          <div class="glass-2 p-3"><div class="text-2xl font-display font-semibold" :class="metric('missing') && 'v-warn'"><span :data-count="metric('missing')" x-text="metric('missing')"></span><span class="text-sm dim"> / 8</span></div><div class="text-xs dim">critical specs not stated</div></div>
+        </div>
+      </div>
     </section>
 
-    <!-- Chart + questions -->
-    <section class="grid lg:grid-cols-3 gap-5">
-      <div class="card bg-white rounded-2xl shadow p-4 lg:col-span-2">
-        <div class="flex justify-between items-baseline flex-wrap gap-2">
-          <h2 class="font-bold text-lg">24 hours, 7:30 PM → 7:30 PM</h2>
-          <span class="text-xs text-slate-500" x-show="result.chart.best" x-text="'Range: worst case ' + result.chart.worst_label + ' · best case ' + result.chart.best_label"></span>
+    <div class="grid lg:grid-cols-12 gap-5">
+      <!-- Quote scan -->
+      <section class="lg:col-span-5 glass p-5 space-y-4">
+        <div class="flex items-center justify-between"><h2 class="font-semibold text-lg">The quote, as sent</h2><span class="eyebrow" x-text="activeDemo ? 'Sample' : 'Pasted'"></span></div>
+        <div class="quote-text max-h-56 overflow-auto pr-1" x-html="quoteHtml()"></div>
+        <div>
+          <div class="eyebrow mb-2">What SunAudit read</div>
+          <div class="grid grid-cols-2 gap-2">
+            <template x-for="c in fieldChips()" :key="c.k">
+              <div class="field-chip" :class="c.cls">
+                <div class="k" x-text="c.label"></div>
+                <div class="v truncate" x-text="c.text" :title="c.text"></div>
+              </div>
+            </template>
+          </div>
         </div>
-        <div class="relative h-72 sm:h-80"><canvas id="socChart"></canvas></div>
-        <p class="text-xs text-slate-500 mt-2">Battery line turns crimson where the battery is at its safe floor and loads are unpowered. <span x-show="!result.pv_enabled" class="text-red-600 font-semibold">Solar harvest is 0 because the panel string is outside the inverter's PV limits as wired.</span></p>
-      </div>
+      </section>
 
-      <div class="card bg-white rounded-2xl shadow p-4 flex flex-col">
-        <h2 class="font-bold text-lg">Ask your vendor before paying</h2>
-        <template x-if="result.questions.length === 0"><p class="text-sm text-slate-500 mt-2">No open questions: every critical spec is stated.</p></template>
-        <ol class="mt-2 space-y-3 text-sm list-decimal list-inside flex-1">
-          <template x-for="q in result.questions" :key="q.key">
-            <li><span class="font-medium" x-text="q.question"></span>
-              <div class="text-xs text-amber-700 ml-5" x-text="'Why: ' + q.impact"></div></li>
+      <!-- Night stage + chart -->
+      <section id="night-card" class="lg:col-span-7 glass p-4 sm:p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="font-semibold text-lg">Your night, minute by minute</h2>
+          <div class="flex gap-2">
+            <button class="btn btn-sm" @click="replay()" aria-label="Replay animation" x-html="icon('replay','icon icon-sm') + '<span class=\'hidden sm:inline\'>Replay</span>'"></button>
+            <button class="btn btn-sm" @click="skipReveal()" :disabled="!revealRunning" aria-label="Skip animation" x-html="icon('skip','icon icon-sm') + '<span class=\'hidden sm:inline\'>Skip</span>'"></button>
+          </div>
+        </div>
+
+        <div class="stage-sky">
+          <div class="stage-day" :style="`opacity:${dayness() * (0.55 + 0.45 * sunStrength())}`"></div>
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M6 88 Q50 -52 94 88" fill="none" stroke="rgba(255,255,255,0.12)" stroke-dasharray="1 1.5" vector-effect="non-scaling-stroke"/>
+            <line x1="0" y1="88" x2="100" y2="88" stroke="rgba(255,255,255,0.15)" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <div class="absolute" :style="`left:${bodyPos().x}%; top:${bodyPos().y}%; transform:translate(-50%,-50%)`">
+            <div x-show="bodyPos().kind === 'moon'" class="w-7 h-7 rounded-full" style="background: radial-gradient(circle at 35% 35%, #fff7d6, #e7dcae); box-shadow: 0 0 24px 6px rgba(255,247,214,0.25)"></div>
+            <div x-show="bodyPos().kind === 'sun'" class="rounded-full" :style="`width:${22 + 12 * sunStrength()}px;height:${22 + 12 * sunStrength()}px;background:radial-gradient(circle,#fff3c4,#fbbf24);box-shadow:0 0 ${20 + 40 * sunStrength()}px ${6 + 10 * sunStrength()}px rgba(251,191,36,${0.25 + 0.35 * sunStrength()})`"></div>
+          </div>
+          <div class="absolute left-4 top-3">
+            <div class="eyebrow" style="color:rgba(255,255,255,.6)">Time</div>
+            <div class="clock tnum" x-text="clockText"></div>
+          </div>
+          <div class="absolute right-4 top-3 w-36 sm:w-44">
+            <div class="flex justify-between items-baseline"><span class="eyebrow" style="color:rgba(255,255,255,.6)">Battery</span>
+              <span class="font-display font-semibold text-xl tnum" x-text="Math.round(socAt(t)) + '%'"></span></div>
+            <div class="gauge mt-1"><div :style="`width:${socAt(t)}%; background:${gaugeColor()}`"></div></div>
+            <div class="text-[11px] mt-1" style="color:rgba(255,255,255,.6)" x-text="powerOnAt(t) && !lightsOff ? 'Power on' : 'Power off'"></div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <template x-for="a in selectedApps()" :key="a.key">
+            <div class="app-tile" :class="appOn(a) && 'on'"><span x-html="icon(appIcon(a),'icon')"></span><span x-text="a.name"></span></div>
+          </template>
+        </div>
+
+        <!-- SVG chart -->
+        <div class="chart">
+          <svg :viewBox="`0 0 ${CH.W} ${CH.H}`" role="img" :aria-label="'Battery charge over 24 hours. ' + result.headline">
+            <defs>
+              <clipPath id="reveal-clip"><rect :x="0" y="0" :width="xAt(clipIdx) + 1" :height="CH.H"/></clipPath>
+              <linearGradient id="pvfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#FBBF24" stop-opacity="0.35"/><stop offset="1" stop-color="#FBBF24" stop-opacity="0.02"/></linearGradient>
+            </defs>
+            <rect :x="xAt(0)" :y="CH.T" :width="xAt(46) - xAt(0)" :height="CH.H - CH.T - CH.B" fill="rgba(99,102,241,0.05)"/>
+            <g class="axis" x-html="axisSvg()"></g>
+            <rect x-show="band()" :x="band() ? band().x : 0" :y="CH.T" :width="band() ? band().w : 0" :height="CH.H - CH.T - CH.B" fill="rgba(245,158,11,0.13)" stroke="rgba(245,158,11,0.35)" stroke-dasharray="4 4"/>
+            <line :x1="xAt(0)" :x2="xAt(STEPS)" :y1="ySoc(100)" :y2="ySoc(100)" stroke="#94a3b8" stroke-dasharray="7 6" stroke-width="1.3"/>
+            <text :x="xAt(STEPS) - 4" :y="ySoc(100) - 6" text-anchor="end" style="fill:#cbd5e1;font-size:11px">Vendor promise: 24-hour light</text>
+            <g x-show="floorPct() !== null">
+              <line :x1="xAt(0)" :x2="xAt(STEPS)" :y1="ySoc(floorPct() || 0)" :y2="ySoc(floorPct() || 0)" stroke="rgba(239,68,68,0.55)" stroke-dasharray="2 5"/>
+              <text :x="xAt(0) + 6" :y="ySoc(floorPct() || 0) + 14" style="fill:#fca5a5;font-size:11px" x-text="'Safe floor ' + floorPct() + '%'"></text></g>
+            <g clip-path="url(#reveal-clip)">
+              <path :d="pvPath()" fill="url(#pvfill)" stroke="rgba(251,191,36,0.5)" stroke-width="1"/>
+              <path x-show="hasBest()" :d="socPath(cv.best)" fill="none" stroke="rgba(16,185,129,0.35)" stroke-width="2" stroke-dasharray="5 4"/>
+              <path :d="socPath()" fill="none" stroke="#10B981" stroke-width="3" stroke-linejoin="round"/>
+              <path :d="offPath()" fill="none" stroke="#EF4444" stroke-width="3.5" stroke-linecap="round"/>
+            </g>
+            <line :x1="xAt(t)" :x2="xAt(t)" :y1="CH.T" :y2="CH.H - CH.B" stroke="rgba(255,255,255,0.35)"/>
+            <circle :cx="xAt(t)" :cy="ySoc(socAt(t))" r="5" :fill="powerOnAt(t) ? '#10B981' : '#EF4444'" stroke="#050914" stroke-width="2"/>
+          </svg>
+          <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] dim mt-1">
+            <span><span class="inline-block w-3 h-0.5 bg-pass align-middle mr-1"></span>Battery <span x-show="hasBest()" x-text="'(worst case: ' + result.chart.worst_label + ')'"></span></span>
+            <span><span class="inline-block w-3 h-0.5 bg-fail align-middle mr-1"></span>Power off</span>
+            <span x-show="hasBest()"><span class="inline-block w-3 h-0.5 align-middle mr-1" style="background:rgba(16,185,129,.4)"></span>Best case</span>
+            <span x-show="band()"><span class="inline-block w-3 h-2 align-middle mr-1" style="background:rgba(245,158,11,.25)"></span>Run-out range</span>
+            <span><span class="inline-block w-3 h-2 align-middle mr-1" style="background:rgba(251,191,36,.3)"></span>Solar</span>
+          </div>
+          <p x-show="!result.pv_enabled" class="text-xs mt-2" style="color:#fca5a5">Solar harvest is 0: the panel string is outside the inverter's PV limits as wired.</p>
+        </div>
+
+        <!-- Controls -->
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <span class="eyebrow mr-1">Loads</span>
+          <template x-for="a in apps" :key="a.key">
+            <button class="chip" :aria-pressed="a.enabled" @click="toggleApp(a)"><span x-html="icon(appIcon(a),'icon icon-sm')"></span><span x-text="a.name"></span></button>
+          </template>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="eyebrow mr-1">Season</span>
+          <button class="chip" :aria-pressed="season === 'december'" @click="setSeason('december')"><span x-html="icon('sun','icon icon-sm')"></span>December · 5.0 sun h</button>
+          <button class="chip" :aria-pressed="season === 'august'" @click="setSeason('august')"><span x-html="icon('sun','icon icon-sm')"></span>August rains · 3.2 sun h</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Ask your vendor -->
+    <section class="reveal-finding glass p-5 grid md:grid-cols-5 gap-5">
+      <div class="md:col-span-3">
+        <h2 class="font-semibold text-lg">Ask your vendor before paying</h2>
+        <p class="text-sm dim mt-1">Ranked by how much each answer changes the result.</p>
+        <template x-if="!result.questions.length"><p class="text-sm muted mt-3">No open questions. Every critical spec is stated.</p></template>
+        <ol class="mt-3 space-y-3">
+          <template x-for="(q, i) in result.questions" :key="q.key">
+            <li class="flex gap-3"><span class="font-display font-semibold dim tnum" x-text="i + 1"></span>
+              <div><div class="text-sm font-medium" x-text="q.question"></div><div class="text-xs mt-0.5" style="color:#fcd34d" x-text="q.impact"></div></div></li>
           </template>
         </ol>
-        <button x-show="result.questions.length" @click="copyQuestions()" class="no-print mt-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-3 py-2 text-sm font-semibold"
-          x-text="copied ? 'Copied ✓' : 'Copy to WhatsApp'"></button>
-        <div x-show="result.not_stated.length" class="mt-4 border-t pt-3">
-          <h3 class="font-semibold text-sm">Not stated by the vendor</h3>
-          <div class="flex flex-wrap gap-1 mt-1">
-            <template x-for="n in result.not_stated" :key="n.field">
-              <span class="text-xs rounded px-2 py-0.5" :class="n.critical ? 'bg-amber-100 text-amber-800 font-semibold' : 'bg-slate-100 text-slate-500'" x-text="n.label"></span>
-            </template>
-          </div>
-          <p class="text-[11px] text-slate-400 mt-1">Bold = critical. Unknowns are never treated as facts.</p>
+        <div class="flex gap-2 mt-4" x-show="result.questions.length">
+          <button class="btn btn-green btn-sm" @click="copyQuestions()"><span x-html="icon('copy','icon icon-sm')"></span>Copy to WhatsApp</button>
         </div>
       </div>
-    </section>
-
-    <!-- Vendor reply loop -->
-    <section class="card bg-white rounded-2xl shadow p-4 space-y-2 no-print">
-      <h2 class="font-bold text-lg">Vendor replied?</h2>
-      <p class="text-sm text-slate-500">Paste their answer. SunAudit updates the specs it states (marked “vendor reply”) and re-runs every check.</p>
-      <textarea x-model="replyText" rows="3" class="w-full rounded-lg border border-slate-300 p-3 text-sm font-mono" placeholder="Paste the vendor's reply here"></textarea>
-      <div class="flex gap-2 flex-wrap">
-        <button @click="sendReply()" :disabled="loading" class="bg-slate-900 text-white rounded-lg px-4 py-2 font-semibold disabled:opacity-50">Update</button>
-        <button x-show="sampleReply" @click="replyText = sampleReply" class="bg-slate-100 rounded-lg px-3 py-2 text-sm">Use the sample vendor reply</button>
-      </div>
-      <div x-show="replyResult" x-cloak class="mt-3 rounded-xl border border-slate-200 p-3 bg-slate-50 space-y-2" x-transition>
-        <template x-if="replyResult">
-        <div class="space-y-2">
-          <h3 class="font-bold">What changed</h3>
-          <div class="text-sm flex flex-wrap items-center gap-2">
-            <span class="px-2 py-1 rounded text-white text-xs font-bold" :class="verdictBg(replyResult.audit_before.verdict)" x-text="replyResult.audit_before.verdict"></span> →
-            <span class="px-2 py-1 rounded text-white text-xs font-bold" :class="verdictBg(replyResult.audit_after.verdict)" x-text="replyResult.audit_after.verdict"></span>
-          </div>
-          <div class="text-sm"><span class="text-slate-500">Power:</span> <span x-text="replyResult.audit_before.headline"></span> → <b x-text="replyResult.audit_after.headline"></b></div>
-          <div class="text-sm" x-show="resolvedByReply().length"><span class="text-slate-500">Findings now settled:</span>
-            <span x-text="resolvedByReply().join('; ')"></span></div>
-          <ul class="text-xs space-y-1">
-            <template x-for="c in replyResult.changes" :key="c.field">
-              <li><b x-text="c.label"></b>: <span x-text="c.old ?? 'not stated'"></span> → <b x-text="c.new"></b>
-                <span class="snip ml-1" x-show="c.snippet" x-text="c.snippet"></span></li>
-            </template>
-          </ul>
-          <p class="text-xs text-slate-500" x-show="replyResult.note" x-text="replyResult.note"></p>
+      <div class="md:col-span-2">
+        <div class="eyebrow mb-2">Not stated by the vendor</div>
+        <div class="flex flex-wrap gap-1.5">
+          <template x-for="n in result.not_stated" :key="n.field">
+            <span class="text-xs rounded-md px-2 py-1" :class="n.critical ? 'border border-dashed border-amber-500/50 text-amber-200' : 'bg-white/5 dim'" x-text="n.label"></span>
+          </template>
+          <span x-show="!result.not_stated.length" class="text-sm muted">Nothing. Every spec is stated.</span>
         </div>
-        </template>
+        <p class="text-[11px] dim mt-2">Dashed = critical. Unknowns are never treated as facts.</p>
       </div>
     </section>
 
     <!-- Findings -->
-    <section class="space-y-2">
-      <h2 class="font-bold text-lg text-white">Findings, with working</h2>
+    <section class="space-y-3">
+      <h2 class="font-semibold text-lg">Findings, with the working shown</h2>
       <template x-for="f in result.findings" :key="f.id">
-        <div class="card bg-white rounded-xl shadow border-l-8" :class="borderFor(f.status)">
-          <button @click="expanded[f.id] = !expanded[f.id]" class="w-full text-left p-3 flex items-center gap-3">
-            <span class="text-xs font-bold uppercase rounded px-2 py-1 text-white shrink-0" :class="badgeFor(f.status)" x-text="f.status"></span>
-            <span class="font-semibold flex-1" x-text="f.title"></span>
-            <span class="text-[11px] rounded px-2 py-0.5 hidden sm:inline" :class="f.confidence === 'stated' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'" x-text="f.confidence === 'stated' ? 'stated values' : 'assumptions'"></span>
-            <span class="no-print text-slate-400" x-text="expanded[f.id] ? '▲' : '▼'"></span>
+        <article class="reveal-finding finding glass" :style="`border-left-color:${f.status==='fail'?'#EF4444':f.status==='pass'?'#10B981':'#F59E0B'}`">
+          <button class="w-full text-left p-4 flex items-center gap-3" @click="toggleFinding(f.id)" :aria-expanded="!!expanded[f.id]">
+            <span class="badge" :class="'badge-' + f.status" x-text="f.status"></span>
+            <span class="flex-1 font-medium" x-text="f.title"></span>
+            <span class="hidden sm:inline text-[11px] dim" x-text="f.confidence === 'stated' ? 'Stated values' : 'Uses assumptions'"></span>
+            <span class="dim transition-transform" :style="expanded[f.id] && 'transform:rotate(180deg)'" x-html="icon('chevron','icon icon-sm')"></span>
           </button>
-          <div x-show="expanded[f.id]" class="detail px-4 pb-4 grid sm:grid-cols-2 gap-3 text-sm">
-            <div><div class="text-xs font-bold text-slate-500 uppercase">What the vendor specified</div>
-              <div x-text="f.vendor_specified.text"></div>
-              <div class="snip mt-1 text-xs" x-show="f.vendor_specified.snippet" x-text="'“' + f.vendor_specified.snippet + '”'"></div></div>
-            <div><div class="text-xs font-bold text-slate-500 uppercase">What SunAudit calculated</div>
-              <div x-text="f.calculation"></div></div>
-            <div><div class="text-xs font-bold text-slate-500 uppercase">What the equipment allows</div>
-              <div x-text="f.equipment_allows.limit"></div><div class="text-xs text-slate-500" x-text="'Source: ' + f.equipment_allows.source"></div></div>
-            <div><div class="text-xs font-bold text-slate-500 uppercase">Why it matters</div>
-              <div x-text="f.why_it_matters"></div></div>
-            <div class="sm:col-span-2 text-xs"><span class="font-bold">Confidence:</span> <span x-text="f.confidence"></span></div>
+          <div x-show="expanded[f.id]" x-collapse.duration.300ms class="px-4 pb-4">
+            <div class="grid sm:grid-cols-2 gap-4 text-sm">
+              <div><div class="eyebrow mb-1">What the vendor specified</div><div class="muted" x-text="f.vendor_specified.text"></div>
+                <div class="snip mt-2" x-show="f.vendor_specified.snippet" x-text="'“' + f.vendor_specified.snippet + '”'"></div></div>
+              <div><div class="eyebrow mb-1">What the equipment allows</div><div class="muted" x-text="f.equipment_allows.limit"></div>
+                <div class="text-xs dim mt-1" x-text="'Source: ' + f.equipment_allows.source"></div></div>
+              <div class="sm:col-span-2"><div class="eyebrow mb-1">What SunAudit calculated</div><div class="calc" x-text="f.calculation"></div></div>
+              <div class="sm:col-span-2"><div class="eyebrow mb-1">Why it matters</div><div class="muted" x-text="f.why_it_matters"></div></div>
+              <div class="sm:col-span-2 text-xs dim"><span class="font-semibold">Confidence:</span> <span x-text="f.confidence"></span></div>
+            </div>
           </div>
+        </article>
+      </template>
+    </section>
+
+    <!-- Vendor replied -->
+    <section class="reveal-finding glass p-5 space-y-3">
+      <h2 class="font-semibold text-lg">Vendor replied?</h2>
+      <p class="text-sm dim">Paste their answer. SunAudit updates the specs they state (marked “vendor reply”) and re-runs every check.</p>
+      <label for="reply" class="sr-only">Vendor reply</label>
+      <textarea id="reply" x-model="replyText" rows="3" class="input font-mono" placeholder="Paste the vendor's reply here"></textarea>
+      <div class="flex gap-2 flex-wrap">
+        <button class="btn btn-primary btn-sm" @click="sendReply()" :disabled="loading">Update the audit</button>
+        <button class="btn btn-sm" x-show="sampleReply" @click="replyText = sampleReply">Use the sample vendor reply</button>
+      </div>
+      <template x-if="replyResult">
+        <div class="glass-2 p-4 space-y-2">
+          <div class="eyebrow">What changed</div>
+          <div class="flex items-center gap-2 text-sm flex-wrap">
+            <span class="badge" :class="replyResult.audit_before.verdict==='FAILS'?'badge-fail':replyResult.audit_before.verdict==='UNVERIFIED'?'badge-warn':'badge-pass'" x-text="replyResult.audit_before.verdict"></span>
+            <span class="dim">→</span>
+            <span class="badge" :class="replyResult.audit_after.verdict==='FAILS'?'badge-fail':replyResult.audit_after.verdict==='UNVERIFIED'?'badge-warn':'badge-pass'" x-text="replyResult.audit_after.verdict"></span>
+          </div>
+          <div class="text-sm"><span class="dim">Power:</span> <span x-text="replyResult.audit_before.headline"></span> <span class="dim">→</span> <b x-text="replyResult.audit_after.headline"></b></div>
+          <div class="text-sm" x-show="resolvedByReply().length"><span class="dim">Findings now settled:</span> <span x-text="resolvedByReply().join('; ')"></span></div>
+          <ul class="text-xs space-y-1 muted">
+            <template x-for="c in replyResult.changes" :key="c.field">
+              <li><b class="text-white" x-text="c.label"></b>: <span x-text="c.old ?? 'not stated'"></span> → <b class="text-white" x-text="c.new"></b> <span class="snip ml-1" x-show="c.snippet" x-text="c.snippet"></span></li>
+            </template>
+          </ul>
+          <p class="text-xs dim" x-show="replyResult.note" x-text="replyResult.note"></p>
         </div>
       </template>
     </section>
 
     <!-- Options -->
-    <section class="card bg-white rounded-2xl shadow p-4 overflow-x-auto">
-      <h2 class="font-bold text-lg">Options: what would fix it?</h2>
-      <p class="text-xs text-slate-500 mb-2">Each option re-runs the full simulation and every check. Added equipment uses the same specs as quoted.</p>
-      <table class="w-full text-sm">
-        <thead><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-3">Option</th><th class="py-2 pr-3">Power off</th><th class="py-2">Findings it resolves</th></tr></thead>
+    <section class="reveal-finding glass p-5 overflow-x-auto">
+      <h2 class="font-semibold text-lg">Options: what would change the result?</h2>
+      <p class="text-xs dim mt-1 mb-3">Each option re-runs the full simulation and every check. Added equipment uses the same specs as quoted.</p>
+      <table class="clean">
+        <thead><tr><th>Option</th><th>Power off</th><th>Findings it resolves</th></tr></thead>
         <tbody>
           <template x-for="o in result.options" :key="o.option">
-            <tr class="border-b last:border-0 align-top">
-              <td class="py-2 pr-3 font-medium" x-text="o.option"></td>
-              <td class="py-2 pr-3 whitespace-nowrap" :class="/^\d|As early/.test(o.power_off) ? 'text-red-600 font-semibold' : 'text-emerald-700'" x-text="o.power_off"></td>
-              <td class="py-2 text-xs">
-                <span x-text="o.resolves.length ? o.resolves.join('; ') : '—'"></span>
-                <div class="text-red-600" x-show="o.new_problems.length" x-text="'New problems: ' + o.new_problems.join('; ')"></div>
-                <div class="text-slate-500" x-show="o.note" x-text="o.note"></div>
-              </td>
+            <tr>
+              <td class="font-medium pr-3" x-text="o.option"></td>
+              <td class="whitespace-nowrap tnum pr-3" :class="/^\d|As early/.test(o.power_off) ? 'v-fail' : (o.power_off === '—' ? 'dim' : 'v-pass')" x-text="o.power_off"></td>
+              <td class="text-xs muted"><span x-text="o.resolves.length ? o.resolves.join('; ') : '—'"></span>
+                <div class="v-fail" x-show="o.new_problems.length" x-text="'New problems: ' + o.new_problems.join('; ')"></div>
+                <div class="dim" x-show="o.note" x-text="o.note"></div></td>
             </tr>
           </template>
         </tbody>
       </table>
     </section>
 
-    <!-- Specs and assumptions -->
-    <section class="card bg-white rounded-2xl shadow p-4">
-      <details class="group" open>
-        <summary class="font-bold text-lg cursor-pointer">Specs SunAudit read, and where each came from</summary>
-        <div class="overflow-x-auto mt-2">
-          <table class="w-full text-xs">
-            <thead><tr class="text-left text-slate-500 border-b"><th class="py-1 pr-2">Spec</th><th class="py-1 pr-2">Value</th><th class="py-1 pr-2">Source</th><th class="py-1">Exact quote text</th></tr></thead>
+    <!-- Specs & assumptions -->
+    <section class="reveal-finding glass p-5">
+      <details>
+        <summary class="font-semibold text-lg cursor-pointer">Specs SunAudit read, and where each came from</summary>
+        <div class="overflow-x-auto mt-3">
+          <table class="clean text-xs">
+            <thead><tr><th>Spec</th><th>Value</th><th>Source</th><th>Exact quote text</th></tr></thead>
             <tbody>
               <template x-for="row in specRows()" :key="row.key">
-                <tr class="border-b last:border-0">
-                  <td class="py-1 pr-2" x-text="row.label"></td>
-                  <td class="py-1 pr-2 font-semibold" x-text="row.value ?? '—'"></td>
-                  <td class="py-1 pr-2"><span class="rounded px-1.5" :class="srcClass(row)" x-text="row.value == null ? 'not stated' : row.source.replace('_',' ')"></span></td>
-                  <td class="py-1"><span class="snip" x-show="row.snippet" x-text="row.snippet"></span></td>
-                </tr>
+                <tr><td x-text="row.label"></td><td class="font-semibold" x-text="row.value ?? '—'"></td>
+                  <td><span class="text-[11px] rounded px-1.5 py-0.5" :class="row.value == null ? 'border border-dashed border-amber-500/50 text-amber-200' : row.source==='assumed' ? 'bg-amber-500/15 text-amber-200' : row.source==='vendor_reply' ? 'bg-sky-500/15 text-sky-200' : 'bg-white/5 muted'" x-text="srcLabel(row)"></span></td>
+                  <td><span class="snip" x-show="row.snippet" x-text="row.snippet"></span></td></tr>
               </template>
             </tbody>
           </table>
         </div>
       </details>
-      <div class="mt-3">
-        <h3 class="font-semibold text-sm">Labelled assumptions used</h3>
-        <ul class="text-xs text-slate-600 list-disc list-inside">
-          <template x-for="a in result.assumptions" :key="a"><li x-text="a"></li></template>
-        </ul>
-      </div>
+      <div class="mt-4"><div class="eyebrow mb-1">Labelled assumptions used</div>
+        <ul class="text-xs muted list-disc list-inside space-y-0.5"><template x-for="a in result.assumptions" :key="a"><li x-text="a"></li></template></ul></div>
     </section>
-
-    <!-- Print-only quote text -->
-    <section class="print-only card p-4">
-      <h2 class="font-bold">Quote as received</h2>
-      <pre class="text-xs whitespace-pre-wrap" x-text="quoteText"></pre>
-    </section>
-  </div>
+  </main>
   </template>
 
-  <footer class="text-center text-xs text-slate-400 py-6">Physics checks on the quote as written. A site survey is still needed. Assumptions are labelled.</footer>
+  <footer class="py-10 text-center text-xs dim border-t border-white/5">Physics checks on the quote as written. A site survey is still needed. Assumptions are labelled.</footer>
 </div>
 
-<script>
-const COLORS = { fail: '#EF4444', warn: '#F59E0B', unverified: '#F59E0B', pass: '#10B981' };
-let chart = null;
+<!-- Print report -->
+<template x-if="result">
+<div class="report">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #111827;padding-bottom:6px">
+    <div style="font-family:var(--display);font-size:20px;font-weight:700">SunAudit · Quote audit report</div>
+    <div x-text="new Date().toLocaleString('en-NG')"></div>
+  </div>
+  <h2 style="font-size:26px;margin:14px 0 2px" :style="`color:${verdictKey()==='fail'?'#b91c1c':verdictKey()==='warn'?'#b45309':'#047857'}`" x-text="result.verdict"></h2>
+  <div style="font-size:14px;font-weight:600" x-text="result.headline"></div>
+  <div x-show="result.promise">Vendor promise: “<span x-text="result.promise"></span>”</div>
+  <div x-text="result.verdict_reason"></div>
+  <h3 style="margin-top:12px;font-size:13px">Quote as received</h3>
+  <pre style="white-space:pre-wrap;font-size:10px;border:1px solid #d1d5db;padding:6px" x-text="quoteText"></pre>
+  <h3 style="margin-top:12px;font-size:13px">Findings</h3>
+  <template x-for="f in result.findings" :key="f.id"><div style="border:1px solid #d1d5db;padding:6px;margin:4px 0;break-inside:avoid">
+    <b x-text="f.status.toUpperCase() + ' · ' + f.title"></b>
+    <div>Vendor specified: <span x-text="f.vendor_specified.text"></span></div>
+    <div>Calculation: <span x-text="f.calculation"></span></div>
+    <div>Equipment allows: <span x-text="f.equipment_allows.limit + ' (' + f.equipment_allows.source + ')'"></span></div>
+    <div>Why it matters: <span x-text="f.why_it_matters"></span></div>
+    <div>Confidence: <span x-text="f.confidence"></span></div></div></template>
+  <h3 style="margin-top:12px;font-size:13px">Questions for the vendor</h3>
+  <ol><template x-for="q in result.questions" :key="q.key"><li x-text="q.question"></li></template></ol>
+  <h3 style="margin-top:12px;font-size:13px">Specs and sources</h3>
+  <table style="width:100%;border-collapse:collapse;font-size:10px"><template x-for="row in specRows()" :key="row.key"><tr style="border-bottom:1px solid #e5e7eb">
+    <td x-text="row.label"></td><td x-text="row.value ?? '—'"></td><td x-text="srcLabel(row)"></td><td x-text="row.snippet || ''"></td></tr></template></table>
+  <h3 style="margin-top:12px;font-size:13px">Assumptions</h3>
+  <ul><template x-for="a in result.assumptions" :key="a"><li x-text="a"></li></template></ul>
+  <p style="margin-top:12px;font-size:10px">Physics checks on the quote as written. A site survey is still needed. Assumptions are labelled.</p>
+</div>
+</template>
 
-function sunaudit() {
-  return {
-    demos: [], catalog: {}, selected: [], season: 'december',
-    spec: null, quoteText: '', activeDemo: null, sampleReply: null,
-    result: null, loading: false, error: '', replyText: '', replyResult: null,
-    expanded: {}, copied: false,
-
-    async init() {
-      const r = await fetch('/api/demos').then(r => r.json());
-      this.demos = r.demos; this.catalog = r.appliances; this.selected = [...r.default_selection];
-    },
-    appliances() { return this.selected.map(k => this.catalog[k]); },
-    loadDemo(d) {
-      this.activeDemo = d.id; this.quoteText = d.text; this.spec = JSON.parse(JSON.stringify(d.spec));
-      this.sampleReply = d.reply; this.replyText = ''; this.replyResult = null; this.error = '';
-      this.runAudit();
-    },
-    async post(url, body) {
-      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || 'Something went wrong. Please try again.');
-      return data;
-    },
-    async runAudit() {
-      if (!this.spec) return;
-      this.loading = true; this.error = '';
-      try {
-        this.result = await this.post('/api/audit', { spec: this.spec, appliances: this.appliances(), season: this.season });
-        this.expanded = {};
-        this.result.findings.forEach(f => { if (f.status === 'fail') this.expanded[f.id] = true; });
-        this.$nextTick(() => this.drawChart());
-      } catch (e) { this.error = e.message; }
-      this.loading = false;
-    },
-    async extractAndAudit() {
-      const demo = this.demos.find(d => d.id === this.activeDemo);
-      if (demo && demo.text === this.quoteText) return this.runAudit();
-      if (!this.quoteText.trim()) { this.error = 'Paste a quote first, or pick a demo quote.'; return; }
-      this.loading = true; this.error = ''; this.activeDemo = null; this.sampleReply = null; this.replyResult = null;
-      try {
-        const r = await this.post('/api/extract', { text: this.quoteText });
-        this.spec = r.spec;
-        this.loading = false;
-        await this.runAudit();
-      } catch (e) { this.error = e.message; this.loading = false; }
-    },
-    async sendReply() {
-      if (!this.spec) { this.error = 'Audit a quote first.'; return; }
-      this.loading = true; this.error = '';
-      try {
-        const r = await this.post('/api/vendor-reply', { spec: this.spec, reply_text: this.replyText, appliances: this.appliances(), season: this.season });
-        this.replyResult = r; this.spec = r.new_spec; this.result = r.audit_after;
-        this.expanded = {};
-        this.result.findings.forEach(f => { if (f.status === 'fail') this.expanded[f.id] = true; });
-        this.$nextTick(() => this.drawChart());
-      } catch (e) { this.error = e.message; }
-      this.loading = false;
-    },
-    resolvedByReply() {
-      if (!this.replyResult) return [];
-      const before = Object.fromEntries(this.replyResult.audit_before.findings.map(f => [f.id, f]));
-      return this.replyResult.audit_after.findings
-        .filter(f => before[f.id] && before[f.id].status !== f.status && before[f.id].status === 'unverified')
-        .map(f => `${f.title}: now ${f.status.toUpperCase()}`);
-    },
-    toggleAppliance(k) {
-      this.selected = this.selected.includes(k) ? this.selected.filter(x => x !== k) : [...this.selected, k];
-      this.replyResult = null; this.runAudit();
-    },
-    setSeason(s) { this.season = s; this.replyResult = null; this.runAudit(); },
-    copyQuestions() {
-      const qs = this.result.questions.map((q, i) => `${i + 1}. ${q.question}`).join('\n');
-      const text = `Hello, thank you for the quote. Before I pay the deposit, please confirm:\n${qs}\nThank you.`;
-      navigator.clipboard.writeText(text).then(() => { this.copied = true; setTimeout(() => this.copied = false, 2000); });
-    },
-    specRows() {
-      const labels = { inverter_kva: 'Inverter kVA', inverter_watts: 'Inverter W', inverter_surge_watts: 'Inverter surge W', system_voltage: 'System voltage', pv_max_voc: 'Max PV voltage', mppt_min_v: 'MPPT min V', mppt_max_v: 'MPPT max V', mppt_max_input_current_a: 'MPPT max current A', max_pv_power_w: 'Max PV power W', battery_count: 'Batteries', battery_voltage: 'Battery V', battery_ah: 'Battery Ah', battery_chemistry: 'Battery chemistry', battery_dod_max: 'Battery max DoD', battery_model: 'Battery model', panel_count: 'Panels', panel_watts: 'Panel W', panel_voc: 'Panel Voc', panel_vmp: 'Panel Vmp', panel_isc: 'Panel Isc', panels_in_series: 'Panels in series', price_naira: 'Price ₦', promise_text: 'Promise', warranty_text: 'Warranty' };
-      const s = this.result.spec;
-      return Object.keys(labels).map(k => ({ key: k, label: labels[k], ...s[k] }));
-    },
-    srcClass(row) {
-      if (row.value == null) return 'bg-amber-100 text-amber-800';
-      return { quote: 'bg-slate-100', vendor_reply: 'bg-sky-100 text-sky-800', user: 'bg-violet-100', assumed: 'bg-amber-100 text-amber-800' }[row.source];
-    },
-    verdictBg(v) { return v === 'FAILS' ? 'bg-red-500' : (v === 'UNVERIFIED' ? 'bg-amber-500' : 'bg-emerald-500'); },
-    badgeFor(s) { return { fail: 'bg-red-500', warn: 'bg-amber-500', unverified: 'bg-amber-500', pass: 'bg-emerald-500' }[s]; },
-    borderFor(s) { return { fail: 'border-red-500', warn: 'border-amber-500', unverified: 'border-amber-500', pass: 'border-emerald-500' }[s]; },
-
-    drawChart() {
-      const c = this.result.chart;
-      const el = document.getElementById('socChart');
-      if (!el) return;
-      const worst = c.worst;
-      const floorPct = (() => { const sc = this.result.scenarios.find(s => s.label === c.worst_label) || this.result.scenarios[0];
-        return sc ? Math.round(sc.battery.floor_wh / sc.battery.nameplate_wh * 100) : null; })();
-      const datasets = [
-        { label: c.best ? `Battery % (worst case: ${c.worst_label})` : 'Battery %', data: worst.map(p => p.soc_percent), yAxisID: 'y',
-          borderColor: '#10B981', borderWidth: 3, pointRadius: 0, tension: 0.2,
-          segment: { borderColor: ctx => worst[ctx.p1DataIndex].power_on ? '#10B981' : '#EF4444' } },
-        { label: 'Vendor promise: 24-hour light', data: worst.map(() => 100), yAxisID: 'y', borderColor: '#64748b',
-          borderDash: [6, 6], borderWidth: 1.5, pointRadius: 0 },
-        { label: 'Solar (W)', data: worst.map(p => p.pv_w), yAxisID: 'y1', borderColor: 'rgba(245,158,11,0.6)',
-          backgroundColor: 'rgba(245,158,11,0.15)', fill: true, pointRadius: 0, borderWidth: 1 },
-      ];
-      if (floorPct != null) datasets.push({ label: `Safe floor (${floorPct}%)`, data: worst.map(() => floorPct), yAxisID: 'y',
-          borderColor: 'rgba(239,68,68,0.5)', borderDash: [2, 4], borderWidth: 1, pointRadius: 0 });
-      if (c.best) datasets.splice(1, 0, { label: `Battery % (best case: ${c.best_label})`, data: c.best.map(p => p.soc_percent), yAxisID: 'y',
-          borderColor: 'rgba(16,185,129,0.35)', borderWidth: 2, pointRadius: 0, tension: 0.2 });
-      if (chart) chart.destroy();
-      chart = new Chart(el, {
-        type: 'line', data: { labels: c.labels, datasets },
-        options: { responsive: true, maintainAspectRatio: false, animation: { duration: 400 }, interaction: { mode: 'index', intersect: false },
-          scales: { y: { min: 0, max: 105, title: { display: true, text: 'Battery %' } },
-                    y1: { position: 'right', min: 0, grid: { drawOnChartArea: false }, title: { display: true, text: 'Solar W' } },
-                    x: { ticks: { maxTicksLimit: 9, autoSkip: true } } },
-          plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } } } }
-      });
-    },
-  };
-}
-</script>
+<div class="toast" x-show="toastMsg" x-cloak x-transition role="status" x-text="toastMsg"></div>
+<style>[x-cloak]{display:none!important}</style>
 </body>
 </html>

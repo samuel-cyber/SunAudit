@@ -2,6 +2,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from .audit import audit
 from .demos import DEMOS, prepared_reply_spec
@@ -9,6 +10,7 @@ from .schema import DEFAULT_APPLIANCES, DEFAULT_SELECTION, AuditRequest, Extract
 
 app = FastAPI(title="SunAudit")
 STATIC = Path(__file__).resolve().parent.parent / "static"
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 @app.get("/")
