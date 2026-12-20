@@ -6,6 +6,18 @@ SunAudit reads a vendor's solar quote, tests the quoted system against electrica
 
 Built for Zura Hack (December 2026).
 
+### In one example
+A real-style Lagos quote promises "24/7 light" for ₦3.1m. SunAudit finds two problems:
+- **The panels exceed the inverter's PV limit:** 4 × 49.5 V = 198 V against a 145 V limit.
+- **The battery runs out at 04:22.** Of 4,800 Wh on the label, only 2,400 Wh is safely usable.
+
+It suggests the smallest fix, **"Rewire to 2S2P and add 2 batteries"**, and writes the WhatsApp message to send the vendor before paying the deposit.
+
+### Documentation
+- **[Guide for judges](docs/JUDGES.md):** the problem, what to click and what you'll see, in 3 minutes.
+- **[How SunAudit works](docs/HOW-IT-WORKS.md):** the full pipeline on Demo 1 with real numbers, a hand check of 04:22, the verdict rules, the fix search, the code map and the API.
+- Quick demo: open `/?demo=1` and it plays itself.
+
 ## Screenshots
 
 <!-- Replace with real captures before submitting -->
