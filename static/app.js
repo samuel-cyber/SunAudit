@@ -76,6 +76,8 @@ function sunaudit() {
       this.demos = r.demos; this.catalog = r.appliances;
       this.apps = Object.values(r.appliances).map(a => ({ ...a, enabled: r.default_selection.includes(a.key) }));
       this.rerunDebounced = debounce(() => this.runAudit({ reveal: false }), 350);
+      this.loadFromHash();
+      window.addEventListener('hashchange', () => this.loadFromHash());
     },
     selectedApps() { return this.apps.filter(a => a.enabled).map(({ enabled, ...a }) => a); },
     demoTeaser(d) { return { fails: 'Promises 24/7 light', missing: 'Leaves out the specs', passes: 'Does it right' }[d.id] || ''; },
@@ -478,5 +480,96 @@ function sunaudit() {
     specRows() { const s = this.result.spec; return Object.keys(SPEC_LABELS).map(k => ({ key: k, label: SPEC_LABELS[k], ...s[k] })); },
     srcLabel(row) { return row.value === null || row.value === undefined ? 'not stated' : row.source.replace('_', ' '); },
     print() { window.print(); },
+
+    /* ---------- share link (no database: inputs live in the URL hash) ---------- */
+    shareState() {
+      const spec = {};
+      Object.entries(this.spec || {}).forEach(([k, f]) => { if (f && f.value !== null && f.value !== undefined) spec[k] = [f.value, f.source, f.snippet]; });
+      return { v: 1, s: spec, z: this.season, d: this.activeDemo, q: (this.quoteText || '').slice(0, 2000),
+        a: this.apps.map(a => [a.key, a.enabled ? 1 : 0, a.running_w, a.hours[0][0], a.hours[0][1], a.source === 'user' ? 1 : 0]) };
+    },
+    shareUrl() {
+      const json = JSON.stringify(this.shareState());
+      const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      return location.origin + location.pathname + '#a=' + b64;
+    },
+    loadFromHash() {
+      const m = location.hash.match(/^#a=([\w-]+)/); if (!m) return false;
+      try {
+        let b = m[1].replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
+        const st = JSON.parse(decodeURIComponent(escape(atob(b))));
+        const spec = {};
+        Object.keys(SPEC_LABELS).forEach(k => { const f = st.s[k]; spec[k] = f ? { value: f[0], source: f[1], snippet: f[2] } : { value: null, source: 'quote', snippet: null }; });
+        this.spec = spec; this.season = st.z === 'august' ? 'august' : 'december'; this.activeDemo = st.d || null; this.quoteText = st.q || '';
+        const demo = this.demos.find(d => d.id === st.d); this.sampleReply = demo ? demo.reply : null;
+        (st.a || []).forEach(([key, en, w, s, e, user]) => { const a = this.apps.find(x => x.key === key); if (a) { a.enabled = !!en; a.running_w = w; a.hours = [[s, e]]; if (user) a.source = 'user'; } });
+        this.runAudit({ reveal: true });
+        return true;
+      } catch (e) { this.error = 'That share link could not be read.'; return false; }
+    },
+    copyLink() { navigator.clipboard.writeText(this.shareUrl()).then(() => this.toast('Share link copied')); },
+
+    /* ---------- share card ---------- */
+    shareOpen: false, cardWide: '', cardSquare: '',
+    cardHeadline() {
+      const r = this.result, rt = r.findings.find(f => f.id === 'runtime');
+      const ampm = (c) => { const [h, m] = c.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+      if (r.verdict === 'PASSES STATED REQUIREMENTS') return 'My solar quote passed';
+      if (rt && rt.status === 'fail') { const off = Math.min(...this.offIdxs()); return `My solar quote dies at ${ampm(clockAt(off))}`; }
+      if (r.verdict === 'UNVERIFIED') return `My solar quote left out ${r.opacity.missing.length} of ${r.opacity.total} key specs`;
+      return 'My solar quote failed its engineering check';
+    },
+    drawCard(w, h) {
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const g = cv.getContext('2d'), r = this.result, col = { fail: '#EF4444', warn: '#F59E0B', pass: '#10B981' }[this.verdictKey()];
+      const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#03060f'); bg.addColorStop(1, '#0d1833'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
+      const glow = g.createRadialGradient(w * 0.85, h * 0.1, 0, w * 0.85, h * 0.1, w * 0.6); glow.addColorStop(0, col + '55'); glow.addColorStop(1, 'transparent'); g.fillStyle = glow; g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(255,255,255,0.5)'; for (let i = 0; i < 60; i++) { const x = (i * 197) % w, y = (i * 113) % (h * 0.6); g.fillRect(x, y, i % 3 ? 1 : 2, i % 3 ? 1 : 2); }
+      const pad = Math.round(w * 0.06), sq = h / w > 0.8;
+      // brand
+      g.fillStyle = '#FBBF24'; g.beginPath(); g.arc(pad + 16, pad + 16, 16, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#03060f'; g.beginPath(); g.arc(pad + 24, pad + 10, 14, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#e6ebf5'; g.font = '600 30px "Space Grotesk", sans-serif'; g.textBaseline = 'middle'; g.fillText('SunAudit', pad + 46, pad + 17);
+      // verdict pill
+      g.font = '700 22px "Space Grotesk", sans-serif'; const vt = r.verdict; const vw = g.measureText(vt).width + 32;
+      g.fillStyle = col + '30'; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); if (g.roundRect) g.roundRect(w - pad - vw, pad, vw, 40, 20); else g.rect(w - pad - vw, pad, vw, 40); g.fill(); g.stroke();
+      g.fillStyle = col; g.fillText(vt, w - pad - vw + 16, pad + 21);
+      // headline
+      const size = sq ? 76 : 64; g.font = `700 ${size}px "Space Grotesk", sans-serif`; g.fillStyle = '#ffffff'; g.textBaseline = 'alphabetic';
+      const words = this.cardHeadline().split(' '), lines = []; let line = '';
+      words.forEach(wd => { const t = line ? line + ' ' + wd : wd; if (g.measureText(t).width > w - pad * 2) { lines.push(line); line = wd; } else line = t; }); lines.push(line);
+      let y = pad + (sq ? 180 : 140); lines.forEach(l => { g.fillText(l, pad, y); y += size * 1.08; });
+      g.font = '500 26px Inter, sans-serif'; g.fillStyle = '#aab4c8';
+      if (r.promise) { const pt = `The vendor promised “${r.promise}”.`; g.fillText(pt, pad, y + 6); }
+      // mini curve
+      const cx = pad, cw = w - pad * 2, ch = sq ? h * 0.3 : h * 0.26, cy = h - pad - 44 - ch;
+      const soc = this.target(r).soc, on = this.target(r).on, X = i => cx + i / (soc.length - 1) * cw, Y = v => cy + (1 - v / 100) * ch;
+      g.setLineDash([8, 8]); g.strokeStyle = 'rgba(148,163,184,0.6)'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx, Y(100)); g.lineTo(cx + cw, Y(100)); g.stroke(); g.setLineDash([]);
+      g.lineWidth = 5; g.lineJoin = 'round'; g.lineCap = 'round';
+      for (let i = 1; i < soc.length; i++) { g.strokeStyle = on[i] ? '#10B981' : '#EF4444'; g.beginPath(); g.moveTo(X(i - 1), Y(soc[i - 1])); g.lineTo(X(i), Y(soc[i])); g.stroke(); }
+      g.font = '500 20px Inter, sans-serif'; g.fillStyle = '#7c879e';
+      g.fillText('19:30', cx, cy + ch + 30); g.textAlign = 'right'; g.fillText('19:30 next day', cx + cw, cy + ch + 30);
+      g.textAlign = 'center'; g.fillText(location.host || 'sunaudit', w / 2, cy + ch + 30); g.textAlign = 'left';
+      return cv.toDataURL('image/png');
+    },
+    async openShare() {
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      this.cardWide = this.drawCard(1200, 630); this.cardSquare = this.drawCard(1080, 1080); this.shareOpen = true;
+      this.$nextTick(() => document.getElementById('share-close')?.focus());
+    },
+    downloadCard(which) {
+      const a = document.createElement('a'); a.href = which === 'square' ? this.cardSquare : this.cardWide;
+      a.download = `sunaudit-${this.verdictKey()}-${which}.png`; a.click(); this.toast('Image downloaded');
+    },
+    canShare() { return !!navigator.share; },
+    async nativeShare() {
+      try {
+        const blob = await (await fetch(this.cardSquare)).blob();
+        const file = new File([blob], 'sunaudit.png', { type: 'image/png' });
+        const data = { title: 'SunAudit', text: this.cardHeadline() + '. Check yours before you pay.', url: this.shareUrl() };
+        if (navigator.canShare && navigator.canShare({ files: [file] })) data.files = [file];
+        await navigator.share(data);
+      } catch (e) { if (e.name !== 'AbortError') this.toast('Sharing was not available. Try Download instead.'); }
+    },
   };
 }
