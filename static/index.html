@@ -78,6 +78,7 @@
       <div class="mt-2 text-lg sm:text-xl font-semibold" x-text="result.headline"></div>
       <div class="mt-1 text-sm opacity-90" x-show="result.promise">Vendor promised: <span class="italic font-semibold" x-text="'“' + result.promise + '”'"></span></div>
       <div class="mt-1 text-sm opacity-90" x-text="result.verdict_reason"></div>
+      <div class="mt-1 text-sm opacity-90" x-text="result.scenarios.every(s => s.full_by_sunset) ? '☀️ Solar refills the battery to 100% by sunset.' : (result.scenarios.some(s => s.full_by_sunset) ? '☀️ Solar may not refill the battery by sunset in every scenario.' : '⚠️ Solar does not refill the battery to 100% by sunset, so the next night starts short.')"></div>
       <div class="mt-1 text-xs opacity-75" x-text="'Season: ' + (result.season === 'december' ? 'December' : 'August') + ' · loads: ' + result.appliances.map(a => a.name).join(', ')"></div>
     </section>
 

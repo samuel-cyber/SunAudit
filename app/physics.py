@@ -352,7 +352,7 @@ def check_runtime(scenarios: list, stated_backed: bool, assumptions: list, vendo
     lines = []
     for s in scenarios:
         r = s["result"]
-        lines.append(f"{s['label']}: " + (f"power off at {r['first_off']}, {r['hours_without_power']} h without power" if r["first_off"] else f"no power cut (lowest {r['min_soc']}%)"))
+        lines.append(f"{s['label']}: " + (f"power off at {r['first_off']}, {r['hours_without_power']} h without power" if r["first_off"] else f"no power cut (lowest {r['min_soc']}%)") + ("; back to 100% by sunset" if r["full_by_sunset"] else "; NOT back to 100% by sunset"))
     calc = "; ".join(lines) + "." + (f" {pv_note}" if pv_note else "")
     if len(scenarios) == 1 or len(night_offs) == len(scenarios):
         if night_offs:
