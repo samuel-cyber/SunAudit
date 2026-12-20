@@ -18,6 +18,11 @@ def index():
     return FileResponse(STATIC / "index.html")
 
 
+@app.get("/video/cards.html", include_in_schema=False)
+def video_cards():
+    return FileResponse(STATIC.parent / "video" / "cards.html")
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True}
