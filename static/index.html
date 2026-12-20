@@ -182,7 +182,9 @@
 
         <!-- SVG chart -->
         <div class="chart">
-          <svg :viewBox="`0 0 ${CH.W} ${CH.H}`" role="img" :aria-label="'Battery charge over 24 hours. ' + result.headline">
+          <svg :viewBox="`0 0 ${CH.W} ${CH.H}`" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="96" :aria-valuenow="Math.round(t)" :aria-valuetext="readout() ? readout().time + ', battery ' + readout().soc + ' percent' : ''"
+               :aria-label="'Battery charge over 24 hours. ' + result.headline + '. Use arrow keys to move through the night.'"
+               style="cursor:ew-resize" @pointerdown="scrubStart($event)" @pointermove="scrubMove($event)" @pointerup="scrubEnd()" @pointercancel="scrubEnd()" @keydown="scrubKey($event)">
             <defs>
               <clipPath id="reveal-clip"><rect :x="0" y="0" :width="xAt(clipIdx) + 1" :height="CH.H"/></clipPath>
               <linearGradient id="pvfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#FBBF24" stop-opacity="0.35"/><stop offset="1" stop-color="#FBBF24" stop-opacity="0.02"/></linearGradient>
@@ -202,7 +204,8 @@
               <path :d="offPath()" fill="none" stroke="#EF4444" stroke-width="3.5" stroke-linecap="round"/>
             </g>
             <line :x1="xAt(t)" :x2="xAt(t)" :y1="CH.T" :y2="CH.H - CH.B" stroke="rgba(255,255,255,0.35)"/>
-            <circle :cx="xAt(t)" :cy="ySoc(socAt(t))" r="5" :fill="powerOnAt(t) ? '#10B981' : '#EF4444'" stroke="#050914" stroke-width="2"/>
+            <circle :cx="xAt(t)" :cy="ySoc(socAt(t))" r="6" :fill="powerOnAt(t) ? '#10B981' : '#EF4444'" stroke="#050914" stroke-width="2"/>
+            <rect :x="xAt(t) - 7" :y="CH.H - CH.B - 2" width="14" height="10" rx="3" fill="#e2e8f0"/>
           </svg>
           <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] dim mt-1">
             <span><span class="inline-block w-3 h-0.5 bg-pass align-middle mr-1"></span>Battery <span x-show="hasBest()" x-text="'(worst case: ' + result.chart.worst_label + ')'"></span></span>
@@ -211,16 +214,18 @@
             <span x-show="band()"><span class="inline-block w-3 h-2 align-middle mr-1" style="background:rgba(245,158,11,.25)"></span>Run-out range</span>
             <span><span class="inline-block w-3 h-2 align-middle mr-1" style="background:rgba(251,191,36,.3)"></span>Solar</span>
           </div>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-3" x-show="readout()">
+            <div class="glass-2 px-3 py-2"><div class="text-[10.5px] dim">Time</div><div class="font-display font-semibold tnum" x-text="readout()?.time"></div></div>
+            <div class="glass-2 px-3 py-2"><div class="text-[10.5px] dim">Battery</div><div class="font-display font-semibold tnum" x-text="readout()?.soc + '%'"></div></div>
+            <div class="glass-2 px-3 py-2"><div class="text-[10.5px] dim">Solar in</div><div class="font-display font-semibold tnum" style="color:#fcd34d" x-text="fmtNum(readout()?.pvIn) + ' W'"></div></div>
+            <div class="glass-2 px-3 py-2"><div class="text-[10.5px] dim">Load out</div><div class="font-display font-semibold tnum" :class="!readout()?.on && 'v-fail'" x-text="readout()?.on ? readout()?.out + ' W' : 'Off (' + readout()?.demand + ' W unmet)'"></div></div>
+            <div class="glass-2 px-3 py-2 col-span-2 sm:col-span-1"><div class="text-[10.5px] dim">On now</div><div class="text-xs font-medium truncate" :title="readout()?.apps.join(', ')" x-text="readout()?.apps.length ? readout().apps.join(', ') : 'Nothing scheduled'"></div></div>
+          </div>
+          <p class="text-[11px] dim mt-2">Drag across the chart, or focus it and use the arrow keys, to step through the night.</p>
           <p x-show="!result.pv_enabled" class="text-xs mt-2" style="color:#fca5a5">Solar harvest is 0: the panel string is outside the inverter's PV limits as wired.</p>
         </div>
 
         <!-- Controls -->
-        <div class="flex flex-wrap items-center gap-2 pt-1">
-          <span class="eyebrow mr-1">Loads</span>
-          <template x-for="a in apps" :key="a.key">
-            <button class="chip" :aria-pressed="a.enabled" @click="toggleApp(a)"><span x-html="icon(appIcon(a),'icon icon-sm')"></span><span x-text="a.name"></span></button>
-          </template>
-        </div>
         <div class="flex flex-wrap items-center gap-2">
           <span class="eyebrow mr-1">Season</span>
           <button class="chip" :aria-pressed="season === 'december'" @click="setSeason('december')"><span x-html="icon('sun','icon icon-sm')"></span>December · 5.0 sun h</button>
@@ -228,6 +233,33 @@
         </div>
       </section>
     </div>
+
+    <!-- Appliance builder -->
+    <section class="glass p-5">
+      <div class="flex items-baseline justify-between flex-wrap gap-2">
+        <h2 class="font-semibold text-lg">What you'll run</h2>
+        <p class="text-xs dim">Defaults are labelled assumptions. Change anything and the night re-runs.</p>
+      </div>
+      <div class="mt-4 grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <template x-for="a in apps" :key="a.key">
+          <div class="glass-2 p-3 transition" :class="!a.enabled && 'opacity-50'">
+            <div class="flex items-center justify-between">
+              <span class="w-9 h-9 rounded-xl flex items-center justify-center" :class="a.enabled ? 'bg-amber-400/10 text-amber-200' : 'bg-white/5 dim'" x-html="icon(appIcon(a),'icon')"></span>
+              <button class="chip !py-1 !px-2.5" :aria-pressed="a.enabled" @click="toggleApp(a)" :aria-label="(a.enabled ? 'Turn off ' : 'Turn on ') + a.name" x-text="a.enabled ? 'On' : 'Off'"></button>
+            </div>
+            <div class="mt-2 font-medium text-sm" x-text="a.name"></div>
+            <div class="text-[11px] dim" x-text="dutyText(a) + (a.start_multiplier > 1 ? ' · starts at ×' + a.start_multiplier : '') + (a.source === 'assumed' ? ' · assumed' : ' · yours')"></div>
+            <label class="block mt-2 text-[11px] dim">Watts
+              <input type="number" min="1" max="5000" step="10" class="input !py-1.5 mt-0.5 tnum" :value="a.running_w" @input="editApp(a, 'watts', $event.target.value)"></label>
+            <div class="mt-2 text-[11px] dim flex justify-between"><span>Hours</span><span class="text-white tnum" x-text="appRange(a)"></span></div>
+            <label class="sr-only" :for="'s-' + a.key" x-text="a.name + ' start time'"></label>
+            <input :id="'s-' + a.key" type="range" min="0" max="24" step="0.5" class="w-full accent-amber-400" :value="a.hours[0][0]" @input="editApp(a, 'start', $event.target.value)">
+            <label class="sr-only" :for="'e-' + a.key" x-text="a.name + ' end time'"></label>
+            <input :id="'e-' + a.key" type="range" min="0" max="24" step="0.5" class="w-full accent-amber-400" :value="a.hours[0][1]" @input="editApp(a, 'end', $event.target.value)">
+          </div>
+        </template>
+      </div>
+    </section>
 
     <!-- Ask your vendor -->
     <section class="reveal-finding glass p-5 grid md:grid-cols-5 gap-5">
@@ -274,7 +306,10 @@
                 <div class="snip mt-2" x-show="f.vendor_specified.snippet" x-text="'“' + f.vendor_specified.snippet + '”'"></div></div>
               <div><div class="eyebrow mb-1">What the equipment allows</div><div class="muted" x-text="f.equipment_allows.limit"></div>
                 <div class="text-xs dim mt-1" x-text="'Source: ' + f.equipment_allows.source"></div></div>
-              <div class="sm:col-span-2"><div class="eyebrow mb-1">What SunAudit calculated</div><div class="calc" x-text="f.calculation"></div></div>
+              <div class="sm:col-span-2"><div class="flex items-center justify-between"><div class="eyebrow mb-1">What SunAudit calculated</div>
+                <button class="btn btn-sm !py-1" @click="working[f.id] = !working[f.id]" :aria-expanded="!!working[f.id]" x-text="working[f.id] ? 'Hide the working' : 'Show the working'"></button></div>
+                <div x-show="working[f.id]" x-collapse.duration.250ms><div class="calc mt-2" x-text="f.calculation"></div></div>
+                <div x-show="!working[f.id]" class="text-sm muted" x-text="f.calculation.split(/[;.] /)[0] + '…'"></div></div>
               <div class="sm:col-span-2"><div class="eyebrow mb-1">Why it matters</div><div class="muted" x-text="f.why_it_matters"></div></div>
               <div class="sm:col-span-2 text-xs dim"><span class="font-semibold">Confidence:</span> <span x-text="f.confidence"></span></div>
             </div>

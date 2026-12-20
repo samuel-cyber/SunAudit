@@ -350,9 +350,61 @@ function sunaudit() {
       });
     },
 
+    /* ---------- scrubbing ---------- */
+    scrubFromEvent(e) {
+      const svg = e.currentTarget.closest('svg') || e.currentTarget;
+      const r = svg.getBoundingClientRect();
+      const px = ((e.touches ? e.touches[0].clientX : e.clientX) - r.left) / r.width * CH.W;
+      const idx = Math.max(0, Math.min(STEPS, (px - CH.L) / (CH.W - CH.L - CH.R) * STEPS));
+      this.t = idx; this.clockText = clockAt(idx); this.lightsOff = false;
+    },
+    scrubStart(e) {
+      if (this.revealRunning) this.skipReveal();
+      clearInterval(this._waver);
+      this.scrubbing = true; this.scrubFromEvent(e);
+      e.currentTarget.setPointerCapture && e.pointerId !== undefined && e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    scrubMove(e) { if (this.scrubbing) this.scrubFromEvent(e); },
+    scrubEnd() { this.scrubbing = false; },
+    scrubKey(e) {
+      const step = e.shiftKey ? 4 : 1;
+      if (e.key === 'ArrowRight') this.t = Math.min(STEPS, Math.round(this.t) + step);
+      else if (e.key === 'ArrowLeft') this.t = Math.max(0, Math.round(this.t) - step);
+      else if (e.key === 'Home') this.t = 0; else if (e.key === 'End') this.t = STEPS; else return;
+      e.preventDefault(); this.clockText = clockAt(this.t); this.lightsOff = false;
+    },
+    readout() {
+      const r = this.result; if (!r) return null;
+      const i = Math.min(STEPS, Math.max(0, Math.round(this.t))), pt = r.chart.worst[i] || {};
+      const h = hourAt(Math.max(0, i - 1));
+      const on = this.powerOnAt(i);
+      return { time: clockAt(i), soc: Math.round(this.socAt(i)), pvIn: Math.round(this.cv.pv[i] || 0), out: on ? (pt.load_w || 0) : 0, demand: pt.load_w || 0, on,
+        apps: this.selectedApps().filter(a => isOn(a, h)).map(a => a.name) };
+    },
+
+    /* ---------- appliance builder ---------- */
+    fmtHour(h) { h = ((h % 24) + 24) % 24; const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); },
+    appRange(a) { const [s, e] = a.hours[0] || [0, 24]; if (s === 0 && e === 24) return 'All day'; return this.fmtHour(s) + ' – ' + this.fmtHour(e) + (s > e ? ' (overnight)' : ''); },
+    editApp(a, field, value) {
+      const v = parseFloat(value);
+      if (field === 'watts') { if (!(v > 0)) return; a.running_w = Math.min(5000, v); }
+      if (field === 'start') a.hours = [[v, a.hours[0][1]]];
+      if (field === 'end') a.hours = [[a.hours[0][0], v]];
+      a.source = 'user'; a.enabled = true; this.replyResult = null; this.rerunDebounced();
+    },
+    dutyText(a) { return a.duty_cycle < 1 ? Math.round(a.duty_cycle * 100) + '% duty' : 'Always on'; },
+
     /* ---------- controls ---------- */
     toggleApp(a) { a.enabled = !a.enabled; this.replyResult = null; this.rerunDebounced(); },
-    setSeason(s) { if (this.season === s) return; this.season = s; this.replyResult = null; this.runAudit({ reveal: false }); },
+    async setSeason(s) {
+      if (this.season === s) return;
+      this.season = s; this.replyResult = null;
+      await this.runAudit({ reveal: false });
+      // show midday so the change in the sun's strength is visible
+      const st = { t: this.t };
+      if (window.gsap && !REDUCED) gsap.to(st, { t: 66, duration: 0.8, ease: 'power2.inOut', onUpdate: () => { this.t = st.t; this.clockText = clockAt(st.t); } });
+      else { this.t = 66; this.clockText = clockAt(66); }
+    },
     toggleFinding(id) { this.expanded[id] = !this.expanded[id]; },
 
     /* ---------- vendor loop ---------- */
