@@ -279,6 +279,8 @@ def audit(spec: QuoteSpec, appliances: list[Appliance] | None = None, season: st
         "season": season,
         "findings": [c.model_dump() for c in findings],
         "missing_critical": [{"field": f, "label": FIELD_LABELS[f]} for f in missing_critical],
+        "opacity": {"score": round(100 * len(missing_critical) / len(CRITICAL_FIELDS)),
+                    "missing": [FIELD_LABELS[f] for f in missing_critical], "total": len(CRITICAL_FIELDS)},
         "not_stated": not_stated,
         "questions": questions[:3],
         "all_questions": questions,
@@ -292,3 +294,121 @@ def audit(spec: QuoteSpec, appliances: list[Appliance] | None = None, season: st
         "spec": spec.model_dump(),
         "appliances": [a.model_dump() for a in appliances],
     }
+
+
+# ---------------- Find the fix ----------------
+
+FIX_NEEDS = ["battery_count", "battery_voltage", "battery_ah", "battery_chemistry", "panel_count", "panel_watts"]
+WIRING_FIELDS = ["panel_voc", "panel_vmp", "pv_max_voc", "mppt_min_v", "mppt_max_v"]
+KVA_STEPS = (3.5, 5, 7.5, 10, 12, 15)
+
+
+def _night_ok(spec, appliances):
+    """True if no check fails, no power cut and the battery refills by sunset, in both seasons."""
+    results = {}
+    for season in ("december", "august"):
+        ev = evaluate(spec, appliances, season)
+        if any(f.status == "fail" for f in ev["findings"]) or ev["runtime"].status != "pass":
+            return False, None
+        if not all(s["result"]["full_by_sunset"] for s in ev["scenarios"]):
+            return False, None
+        results[season] = ev
+    return True, results
+
+
+def _wirings(spec, panel_count):
+    """Series counts that keep the string inside the inverter's limits; current wiring if limits are unknown."""
+    if spec.missing(WIRING_FIELDS):
+        n = spec.v("panels_in_series")
+        return [n] if n and panel_count % n == 0 else [None]
+    voc, vmp, vmax = spec.v("panel_voc"), spec.v("panel_vmp"), spec.v("pv_max_voc")
+    lo, hi = spec.v("mppt_min_v"), spec.v("mppt_max_v")
+    out = [n for n in range(panel_count, 0, -1)
+           if panel_count % n == 0 and voc * n * p.VOC_MARGIN <= vmax and lo <= vmp * n <= hi]
+    return out
+
+
+def _fix_label(rewire, batteries, panels, kva):
+    parts = []
+    if rewire:
+        parts.append(f"rewire to {rewire[0]}S{rewire[1]}P")
+    if batteries:
+        parts.append(f"add {batteries} {'battery' if batteries == 1 else 'batteries'}")
+    if panels:
+        parts.append(f"add {panels} panels")
+    if kva:
+        parts.append(f"use a {kva:g} kVA inverter")
+    if not parts:
+        return "No change needed"
+    text = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+    return text[0].upper() + text[1:]
+
+
+def _series_summary(ev):
+    worst = min(ev["scenarios"], key=lambda s: _off_minutes(s["result"]))
+    return {"power_off": power_off_short(ev["scenarios"]), "soc": [pt["soc_percent"] for pt in worst["result"]["series"]],
+            "on": [pt["power_on"] for pt in worst["result"]["series"]]}
+
+
+def find_fix(spec: QuoteSpec, appliances: list[Appliance] | None = None):
+    """Search battery count, panel count/wiring and inverter size for the smallest change that
+    passes both December and August with the existing physics."""
+    appliances = default_appliances() if appliances is None else appliances
+    missing = spec.missing(FIX_NEEDS)
+    before = {s: _series_summary(evaluate(spec, appliances, s)) for s in ("december", "august")}
+    if missing:
+        return {"possible": False, "before": before, "missing": [FIELD_LABELS[m] for m in missing],
+                "reason": "Can't search for a fix until the vendor states: " + ", ".join(FIELD_LABELS[m] for m in missing) + "."}
+
+    bv, count, sv = spec.v("battery_voltage"), spec.v("battery_count"), spec.v("system_voltage")
+    unit = int(sv // bv) if sv and sv % bv == 0 and sv >= bv else 1
+    pc = spec.v("panel_count")
+    base_ev = evaluate(spec, appliances, "december")
+    inverter_bad = any(f.status == "fail" for f in base_ev["checks"] if f.id in ("inverter_power", "surge"))
+    peak, _ = p.peak_running_load(appliances)
+    surge, _ = p.peak_surge_load(appliances)
+    kvas = [None] + ([k for k in KVA_STEPS if k * 1000 * p.POWER_FACTOR >= peak and 2 * k * 1000 * p.POWER_FACTOR >= surge][:2] if inverter_bad else [])
+
+    candidates = []
+    for add_units in range(0, 7):
+        for add_panels in (0, 2, 4, 6):
+            P = pc + add_panels
+            for n in _wirings(spec, P):
+                for kva in kvas:
+                    rewire = (n, P // n) if n and n != spec.v("panels_in_series") else None
+                    cost = add_units * unit * 1.0 + add_panels * 0.5 + (0.25 if rewire else 0) + (3 if kva else 0)
+                    candidates.append((cost, add_units * unit, add_panels, n, rewire, kva))
+    candidates.sort(key=lambda c: c[0])
+
+    for cost, add_bat, add_panels, n, rewire, kva in candidates:
+        values = {}
+        if add_bat:
+            values["battery_count"] = count + add_bat
+        if add_panels:
+            values["panel_count"] = pc + add_panels
+        if n and n != spec.v("panels_in_series"):
+            values["panels_in_series"] = n
+        if kva:
+            values.update(inverter_kva=kva, inverter_watts=None, inverter_surge_watts=2 * kva * 1000 * p.POWER_FACTOR)
+        trial = _with(spec, **values) if values else spec
+        ok, evs = _night_ok(trial, appliances)
+        if not ok:
+            continue
+        changes = []
+        if rewire:
+            changes.append(f"Wire the {pc + add_panels} panels as {rewire[0]} in series × {rewire[1]} parallel strings, which keeps the string voltage inside the inverter's limits.")
+        if add_bat:
+            changes.append(f"Add {add_bat} more of the same battery ({count} → {count + add_bat})" + (f", {unit} in series per string to keep {sv:g} V." if unit > 1 else "."))
+        if add_panels:
+            changes.append(f"Add {add_panels} more of the same panel ({pc} → {pc + add_panels}).")
+        if kva:
+            changes.append(f"Use a {kva:g} kVA inverter (surge assumed at 2× rated power; confirm on the datasheet).")
+        caveats = sorted({f.title for ev in evs.values() for f in ev["findings"] if f.status == "unverified"})
+        return {
+            "possible": True, "already_passes": not values, "label": _fix_label(rewire, add_bat, add_panels, kva),
+            "changes": changes, "caveats": caveats, "spec_after": trial.model_dump(), "before": before,
+            "after": {s: _series_summary(evs[s]) for s in evs},
+            "note": "Added equipment uses the same specs as quoted. Passing means no failed check, no power cut, and a full battery by sunset in both December and August.",
+        }
+    return {"possible": False, "before": before, "missing": [],
+            "reason": "No combination within +6 batteries, +6 panels, rewiring and a larger inverter passes both seasons."}

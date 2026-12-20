@@ -4,7 +4,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .audit import audit
+from .audit import audit, find_fix
 from .demos import DEMOS, prepared_reply_spec
 from .schema import DEFAULT_APPLIANCES, DEFAULT_SELECTION, AuditRequest, ExtractRequest, VendorReplyRequest
 
@@ -36,6 +36,11 @@ def demos():
 @app.post("/api/audit")
 def run_audit(req: AuditRequest):
     return audit(req.spec, req.appliances, req.season)
+
+
+@app.post("/api/fix")
+def fix(req: AuditRequest):
+    return find_fix(req.spec, req.appliances)
 
 
 @app.post("/api/extract")

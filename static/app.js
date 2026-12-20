@@ -170,9 +170,9 @@ function sunaudit() {
       return m * (this.season === 'august' ? 5 / 3.2 : 1) * 1.12;
     },
     socPath(arr) { return (arr || this.cv.soc).map((v, i) => (i ? 'L' : 'M') + xAt(i).toFixed(1) + ' ' + ySoc(v).toFixed(1)).join(' '); },
-    offPath() {
+    offPath(s0, on0) {
       let d = '';
-      const s = this.cv.soc, on = this.cv.on;
+      const s = s0 || this.cv.soc, on = on0 || this.cv.on;
       for (let i = 1; i < s.length; i++) if (!on[i]) d += `M${xAt(i - 1).toFixed(1)} ${ySoc(s[i - 1]).toFixed(1)}L${xAt(i).toFixed(1)} ${ySoc(s[i]).toFixed(1)}`;
       return d;
     },
@@ -427,10 +427,53 @@ function sunaudit() {
         .map(f => `${f.title}: now ${f.status === 'unverified' ? 'unverified' : f.status}`);
     },
     vendorMessage() {
-      const qs = (this.result?.questions || []).map((q, i) => `${i + 1}. ${q.question}`).join('\n');
-      return `Hello, thank you for the quote. Before I pay the deposit, please confirm:\n${qs}\nThank you.`;
+      const r = this.result; if (!r) return '';
+      const qs = (r.questions || []).map((q, i) => `${i + 1}. ${q.question}`);
+      const fails = r.findings.filter(f => f.status === 'fail' && f.id !== 'runtime').map(f => `- ${f.title}`);
+      const price = r.spec.price_naira?.value ? ` (₦${fmtNum(r.spec.price_naira.value)})` : '';
+      let m = `Good day. Thank you for the solar quote${price}. Before I pay the deposit, could you please help me confirm a few things?`;
+      if (qs.length) m += `\n\n${qs.join('\n')}`;
+      if (fails.length) m += `\n\nI also had the quote checked, and these points need explaining:\n${fails.join('\n')}`;
+      const rt = r.findings.find(f => f.id === 'runtime');
+      if (rt && rt.status !== 'pass') m += `\n\nThe check also suggests: ${r.headline.toLowerCase().startsWith('power') ? r.headline : rt.title}, with the loads I plan to run.`;
+      return m + `\n\nThank you. I'll be ready to proceed once these are clear.`;
     },
-    copyQuestions() { navigator.clipboard.writeText(this.vendorMessage()).then(() => this.toast('Copied. Paste it into WhatsApp.')); },
+    copyQuestions() { navigator.clipboard.writeText(this.vendorMessage()).then(() => this.toast('Message copied')); },
+    waLink() { return 'https://wa.me/?text=' + encodeURIComponent(this.vendorMessage()); },
+
+    /* ---------- opacity ---------- */
+    ringDash(score) { const c = 2 * Math.PI * 52; return `${(c * score / 100).toFixed(1)} ${c.toFixed(1)}`; },
+    opacityWord(s) { return s === 0 ? 'Fully disclosed' : s <= 25 ? 'Mostly disclosed' : s <= 50 ? 'Partly hidden' : 'Mostly hidden'; },
+
+    /* ---------- find the fix ---------- */
+    fix: null, fixSeason: 'december', fixView: { soc: [], on: [] }, fixShowing: 'before', fixLoading: false,
+    async findFix() {
+      this.fixLoading = true; this.fix = null;
+      try {
+        const r = await this.post('/api/fix', { spec: this.spec, appliances: this.selectedApps(), season: this.season });
+        this.fix = r; this.fixSeason = this.season;
+        this.fixView = { soc: [...r.before[this.fixSeason].soc], on: [...r.before[this.fixSeason].on] }; this.fixShowing = 'before';
+        this.$nextTick(() => { document.getElementById('fix')?.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'center' }); if (r.possible && !r.already_passes) setTimeout(() => this.morphFix('after'), 600); });
+      } catch (e) { this.error = e.message; }
+      this.fixLoading = false;
+    },
+    morphFix(which, season) {
+      if (!this.fix || !this.fix.possible) return;
+      if (season) this.fixSeason = season;
+      const tgt = which === 'after' ? this.fix.after[this.fixSeason] : this.fix.before[this.fixSeason];
+      this.fixShowing = which;
+      const from = [...this.fixView.soc];
+      if (!window.gsap || REDUCED || from.length !== tgt.soc.length) { this.fixView = { soc: [...tgt.soc], on: [...tgt.on] }; return; }
+      const st = { k: 0 };
+      gsap.to(st, { k: 1, duration: 0.9, ease: 'power3.inOut', onUpdate: () => { this.fixView = { soc: tgt.soc.map((v, i) => lerp(from[i], v, st.k)), on: st.k > 0.5 ? tgt.on : this.fixView.on }; } });
+    },
+    fixPowerOff() { const f = this.fix; if (!f || !f.possible) return ''; return (this.fixShowing === 'after' ? f.after : f.before)[this.fixSeason].power_off; },
+    applyFix() {
+      if (!this.fix?.spec_after) return;
+      this.spec = JSON.parse(JSON.stringify(this.fix.spec_after)); this.fix = null; this.replyResult = null;
+      this.toast('Fix applied. Re-running the night.');
+      this.runAudit({ reveal: true }).then(() => { if (window.confetti && !REDUCED && this.result?.verdict !== 'FAILS') confetti({ particleCount: 70, spread: 60, origin: { y: 0.3 }, colors: ['#10B981', '#FBBF24', '#e2e8f0'] }); });
+    },
 
     specRows() { const s = this.result.spec; return Object.keys(SPEC_LABELS).map(k => ({ key: k, label: SPEC_LABELS[k], ...s[k] })); },
     srcLabel(row) { return row.value === null || row.value === undefined ? 'not stated' : row.source.replace('_', ' '); },
