@@ -76,8 +76,32 @@ function sunaudit() {
       this.demos = r.demos; this.catalog = r.appliances;
       this.apps = Object.values(r.appliances).map(a => ({ ...a, enabled: r.default_selection.includes(a.key) }));
       this.rerunDebounced = debounce(() => this.runAudit({ reveal: false }), 350);
-      this.loadFromHash();
+      const hashed = this.loadFromHash();
       window.addEventListener('hashchange', () => this.loadFromHash());
+      if (!hashed && new URLSearchParams(location.search).get('demo') === '1') this.runDemoMode();
+    },
+
+    /* ---------- demo mode for screen recording: /?demo=1 ---------- */
+    demoMode: false,
+    async runDemoMode() {
+      this.demoMode = true;
+      const wait = (ms) => new Promise(r => setTimeout(r, ms));
+      const scrollTo = (id, block = 'start') => document.getElementById(id)?.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block });
+      await wait(1800);
+      this.loadDemo(this.demos[0]);
+      while (this.loading) await wait(100);
+      await wait(400);
+      while (this.revealRunning) await wait(100);
+      await wait(2600);
+      scrollTo('fix', 'center'); await wait(1200);
+      await this.findFix();
+      await wait(3600);
+      this.morphFix('after', 'august'); await wait(2200);
+      scrollTo('send', 'center'); await wait(1200);
+      this.toast('Questions ready to send on WhatsApp');
+      const el = document.getElementById('send');
+      if (el && window.gsap && !REDUCED) gsap.fromTo(el, { boxShadow: '0 0 0 0 rgba(16,185,129,0)' }, { boxShadow: '0 0 0 3px rgba(16,185,129,0.6)', duration: 0.5, yoyo: true, repeat: 3 });
+      this.demoMode = false;
     },
     selectedApps() { return this.apps.filter(a => a.enabled).map(({ enabled, ...a }) => a); },
     demoTeaser(d) { return { fails: 'Promises 24/7 light', missing: 'Leaves out the specs', passes: 'Does it right' }[d.id] || ''; },
@@ -340,6 +364,7 @@ function sunaudit() {
       if (mode === 'dawn' && this.result.verdict === 'PASSES STATED REQUIREMENTS') {
         tl.fromTo('#night-card', { boxShadow: '0 0 0px rgba(16,185,129,0)' }, { boxShadow: '0 0 90px -20px rgba(16,185,129,0.65)', duration: 0.6, yoyo: true, repeat: 1 }, '<');
       }
+      if (this.demoMode) tl.timeScale(0.7);
       if (REDUCED) tl.progress(1);
     },
     skipReveal() { if (this.tl) { this.tl.progress(1); } clearInterval(this._waver); },

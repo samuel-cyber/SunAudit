@@ -209,3 +209,7 @@ table.clean tr:last-child td { border-bottom: 0; }
 
 .stage-sky .absolute > div { transition: width .6s ease, height .6s ease, box-shadow .6s ease; }
 input[type=range] { height: 18px; }
+
+.glass.reveal-finding, .finding { transition: transform .25s ease, border-color .25s ease; }
+.finding:hover { transform: translateY(-1px); border-color: rgba(255,255,255,0.16); }
+a.btn { text-decoration: none; }

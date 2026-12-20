@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SunAudit: test the engineering behind a solar quote</title>
 <meta name="description" content="A solar quote is a promise. SunAudit tests the engineering behind it.">
+<meta name="theme-color" content="#050914">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="SunAudit: test the engineering behind a solar quote">
+<meta property="og:description" content="Paste a vendor's solar quote. See the minute your power runs out, what the vendor left out, and the smallest fix.">
+<meta property="og:image" content="/static/og.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -100,6 +107,11 @@
       </div>
     </div>
   </header>
+
+  <div x-show="loading && !result" x-cloak class="space-y-4 pb-10" aria-hidden="true">
+    <div class="skeleton h-36"></div>
+    <div class="grid lg:grid-cols-12 gap-4"><div class="skeleton h-80 lg:col-span-5"></div><div class="skeleton h-80 lg:col-span-7"></div></div>
+  </div>
 
   <!-- Results -->
   <template x-if="result">
@@ -291,7 +303,7 @@
         </details>
       </div>
 
-      <div class="lg:col-span-3 glass p-5">
+      <div id="send" class="lg:col-span-3 glass p-5">
         <div class="flex items-baseline justify-between gap-2 flex-wrap">
           <h2 class="font-semibold text-lg">Ask your vendor before paying</h2>
           <span class="text-xs dim">Ranked by how much each answer moves the result</span>

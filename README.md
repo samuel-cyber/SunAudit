@@ -6,15 +6,29 @@ SunAudit reads a vendor's solar quote, tests the quoted system against electrica
 
 Built for Zura Hack (December 2026).
 
-## What it does
+## Screenshots
 
-1. **Reads the quote.** Paste the WhatsApp message, or pick one of 3 demo quotes. Google Gemini extracts each spec along with the exact words it came from. A value with no supporting text is dropped, not guessed.
-2. **Runs the physics.** A deterministic engine (no AI) checks string voltage, the MPPT window, current, array size, inverter power, surge and battery arrangement. It then simulates the battery from 7:30 PM to 7:30 PM in 15-minute steps.
-3. **Shows its working.** Every finding has four parts: what the vendor specified (with the quote snippet), what SunAudit calculated (the formula with the numbers filled in), what the equipment allows (and where that limit came from), and why it matters. Each finding also has a confidence tag.
-4. **Turns unknowns into questions.** Missing specs are run as scenario ranges ("Power could run out as early as 23:23, or last the night"). They are ranked by how much they move the result. The top 3 become plain questions you can copy to WhatsApp.
-5. **Closes the loop.** Paste the vendor's reply. SunAudit updates the specs they stated (marked "vendor reply"), re-runs everything and shows what changed.
-6. **Shows options.** These include adding batteries, adding panels, rewiring the panels into the MPPT window, turning the AC off at night, or replacing the inverter. Each one is re-simulated, with the findings it resolves.
-7. **Prints a report** (verdict, quote, specs with sources, findings with working, questions, assumptions) that you can save as a PDF.
+<!-- Replace with real captures before submitting -->
+| The reveal | Find the fix | Share card |
+|---|---|---|
+| `docs/reveal.png` | `docs/fix.png` | `docs/share.png` |
+
+## Features
+
+- **The audit reveal.** The quote is scanned and each spec lights up as it's read; missing specs show a dashed "vendor didn't say" chip. Then the night plays: a clock counts up from 19:30, the moon crosses the sky, the battery drains and the charge curve draws itself. If the power runs out, the screen flickers and goes dark at that minute, and the verdict stamps in with the vendor's promise struck through. Replay and Skip are always available.
+- **Shows its working.** Every finding has four parts: what the vendor specified (with the exact quote snippet), what SunAudit calculated (the formula with the numbers filled in, behind "Show the working"), what the equipment allows (and where that limit came from), and why it matters. Each finding also has a confidence tag.
+- **Interactive night.** Drag across the chart (or use the arrow keys) to see the time, battery %, solar in, load out and which appliances are on. An appliance builder covers watts and hours per appliance. The December/August switch changes the sun's strength. Every change re-runs the audit and the curve morphs to the new result.
+- **Unknowns become questions.** Missing specs run as scenario ranges (a shaded run-out band on the chart). They are ranked by how far each moves the run-out time. The top 3 become a polished message with **Copy** and **Send on WhatsApp** (`wa.me`, you pick the chat).
+- **Opacity score.** A ring gauge of how much the vendor left out: 12.5 points for each of 8 critical specs not stated.
+- **Find the fix.** Searches battery count, panel count and series/parallel wiring, and inverter size with the same physics. It returns the smallest change that passes December and August, with no failed check, no power cut and a full battery by sunset. A before/after curve morph explains it in plain words, e.g. "Rewire to 2S2P and add 2 batteries".
+- **Vendor replied?** Paste their answer; specs they state are updated (marked "vendor reply"), everything re-runs, and "What changed" shows the old and new verdicts.
+- **Options table.** Add batteries, add panels, rewire, AC off at night, replace the inverter. Each is re-simulated, with the findings it resolves.
+- **Screenshot upload.** Drag, drop, click or paste a PNG/JPG; Gemini reads it with the same strict schema as text.
+- **Generator comparison.** Petrol spend per month, payback in months, and cost per kWh: generator fuel vs solar battery over its rated cycle life. Every input is editable and every default is labelled as an example.
+- **Share.** 1200×630 and 1080×1080 share cards ("My solar quote dies at 4:22 AM"), the phone share sheet where available, and a share link that encodes the audit inputs in the URL hash (no database).
+- **Engineering report.** "Report" prints a branded A4 audit report, which you can save as PDF.
+- **Demo mode.** `/?demo=1` auto-plays Demo 1, then Find the fix, then Send to vendor, for screen recording.
+- Respects `prefers-reduced-motion`, works at 375 px, keyboard focus is visible, and the 3 demos work without a Gemini key.
 
 ### Verdicts
 - **FAILS**: at least one check fails using values the vendor stated.
@@ -78,8 +92,12 @@ Create a Python web service from this repo (or use `render.yaml`).
 ## API
 - `GET /api/demos`
 - `POST /api/audit` `{spec, appliances, season}`
-- `POST /api/extract` `{text}`
+- `POST /api/extract` `{text, image_base64?, image_mime?}`
+- `POST /api/fix` `{spec, appliances}` → smallest change passing December and August
 - `POST /api/vendor-reply` `{spec, reply_text, appliances, season}` → `{new_spec, changes, audit_before, audit_after}`
 
+## Stack
+One FastAPI app (Python 3.11, Pydantic v2) serving one static page. No database, no build step. Front-end libraries load from pinned CDNs: Tailwind CSS 3.4.16, Alpine.js 3.14.1 (+ Collapse), GSAP 3.12.5, canvas-confetti 1.9.3, Space Grotesk and Inter from Google Fonts. The chart is hand-written SVG; the share cards are drawn on a canvas.
+
 ## Credits
-FastAPI, Pydantic, Chart.js, Tailwind CSS, Alpine.js, Google Gemini (google-genai SDK), and Claude Code.
+FastAPI, Pydantic, Tailwind CSS, Alpine.js, GSAP, canvas-confetti, Google Fonts (Space Grotesk, Inter), Google Gemini (google-genai SDK), and Claude Code.
