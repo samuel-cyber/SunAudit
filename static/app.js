@@ -481,6 +481,35 @@ function sunaudit() {
     srcLabel(row) { return row.value === null || row.value === undefined ? 'not stated' : row.source.replace('_', ' '); },
     print() { window.print(); },
 
+    /* ---------- generator comparison (all inputs editable; defaults are examples) ---------- */
+    gen: { litres: 4, price: 1000, nights: 30, cycles: null, solarPrice: null },
+    genBattery() {
+      const r = this.result; if (!r) return null;
+      const sc = r.scenarios.find(s => s.label === r.chart.worst_label) || r.scenarios[0];
+      return sc ? sc.battery : null;
+    },
+    genCycles() { if (this.gen.cycles) return this.gen.cycles; const b = this.genBattery(); return b && b.chemistry === 'lifepo4' ? 4000 : 1500; },
+    genSolarPrice() { return this.gen.solarPrice || this.result?.spec?.price_naira?.value || null; },
+    genNightKwh() {
+      const w = this.result?.chart?.worst || []; let wh = 0;
+      for (let i = 1; i <= SUNRISE_IDX && i < w.length; i++) wh += (w[i].load_w || 0) * 0.25;
+      return wh / 1000;
+    },
+    genCalc() {
+      const g = this.gen, monthly = (+g.litres || 0) * (+g.price || 0) * (+g.nights || 0);
+      const price = this.genSolarPrice(), b = this.genBattery();
+      const usableKwh = b ? b.nameplate_wh * b.dod / 1000 : null;
+      const kwhNight = this.genNightKwh();
+      return {
+        monthly, yearly: monthly * 12,
+        payback: price && monthly ? price / monthly : null,
+        genPerKwh: kwhNight && g.litres ? ((+g.litres) * (+g.price)) / kwhNight : null,
+        solarPerKwh: price && usableKwh ? price / (usableKwh * this.genCycles()) : null,
+        usableKwh, kwhNight,
+      };
+    },
+    naira(v) { return v === null || v === undefined || !isFinite(v) ? '—' : '₦' + Math.round(v).toLocaleString('en-NG'); },
+
     /* ---------- share link (no database: inputs live in the URL hash) ---------- */
     shareState() {
       const spec = {};

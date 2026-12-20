@@ -444,6 +444,34 @@
       </table>
     </section>
 
+    <!-- Generator comparison -->
+    <section class="reveal-finding glass p-5">
+      <div class="flex items-start gap-3">
+        <span class="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center flex-none" x-html="icon('fuel','icon')"></span>
+        <div><h2 class="font-semibold text-lg">What the petrol generator costs you instead</h2>
+          <p class="text-sm dim mt-0.5">Every input is yours to edit. The starting numbers are examples, not facts. Put in what you actually spend.</p></div>
+      </div>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3 mt-4">
+        <label class="text-xs dim">Litres per night <span class="text-amber-300">(example, edit)</span>
+          <input type="number" min="0" step="0.5" class="input mt-1 tnum" x-model.number="gen.litres"></label>
+        <label class="text-xs dim">Price per litre, ₦ <span class="text-amber-300">(example, edit)</span>
+          <input type="number" min="0" step="10" class="input mt-1 tnum" x-model.number="gen.price"></label>
+        <label class="text-xs dim">Nights per month
+          <input type="number" min="0" max="31" class="input mt-1 tnum" x-model.number="gen.nights"></label>
+        <label class="text-xs dim">Solar system price, ₦ <span x-show="!result.spec.price_naira.value" class="text-amber-300">(not in quote, enter it)</span><span x-show="result.spec.price_naira.value">(from the quote)</span>
+          <input type="number" min="0" step="10000" class="input mt-1 tnum" :placeholder="result.spec.price_naira.value || 'e.g. 3100000'" x-model.number="gen.solarPrice"></label>
+        <label class="text-xs dim">Battery cycle life <span class="text-amber-300">(example, check datasheet)</span>
+          <input type="number" min="100" step="100" class="input mt-1 tnum" :placeholder="genCycles()" x-model.number="gen.cycles"></label>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
+        <div class="glass-2 p-4"><div class="text-xs dim">Generator fuel per month</div><div class="font-display text-2xl font-semibold tnum mt-1" x-text="naira(genCalc().monthly)"></div><div class="text-[11px] dim" x-text="naira(genCalc().yearly) + ' a year'"></div></div>
+        <div class="glass-2 p-4"><div class="text-xs dim">Solar pays for itself in</div><div class="font-display text-2xl font-semibold tnum mt-1" x-text="genCalc().payback ? genCalc().payback.toFixed(1) + ' months' : '—'"></div><div class="text-[11px] dim">system price ÷ monthly fuel</div></div>
+        <div class="glass-2 p-4"><div class="text-xs dim">Generator, per kWh of night power</div><div class="font-display text-2xl font-semibold tnum mt-1" x-text="naira(genCalc().genPerKwh)"></div><div class="text-[11px] dim" x-text="'fuel only, for ' + genCalc().kwhNight.toFixed(2) + ' kWh a night'"></div></div>
+        <div class="glass-2 p-4"><div class="text-xs dim">Solar battery, per usable kWh</div><div class="font-display text-2xl font-semibold tnum mt-1" x-text="naira(genCalc().solarPerKwh)"></div><div class="text-[11px] dim" x-text="genCalc().usableKwh ? 'price ÷ (' + genCalc().usableKwh.toFixed(1) + ' kWh × ' + fmtNum(genCycles()) + ' cycles)' : 'needs battery specs'"></div></div>
+      </div>
+      <p class="text-[11px] dim mt-3">Assumptions: the generator figure counts fuel only (no servicing or repairs). The solar figure divides the whole system price by the battery's usable energy over its rated cycle life, which overstates the cost because panels and inverter outlast the battery. Night power uses your loads from 19:30 to 07:00. Cycle life defaults to 1,500 for tubular and 4,000 for LiFePO4 as examples. Check the datasheet.</p>
+    </section>
+
     <!-- Specs & assumptions -->
     <section class="reveal-finding glass p-5">
       <details>
