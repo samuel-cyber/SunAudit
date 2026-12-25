@@ -63,7 +63,7 @@ function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTi
 function sunaudit() {
   return {
     icon, appIcon, KEY_FIELDS, fmtNum, clockAt,
-    demos: [], catalog: {}, apps: [], season: 'december',
+    demos: [], catalog: {}, apps: [], season: 'bright', location: 'lagos', site: 'home', places: [], sites: {}, market: null, paid: false,
     spec: null, quoteText: '', activeDemo: null, sampleReply: null,
     result: null, loading: false, error: '', replyText: '', replyResult: null,
     expanded: {}, working: {}, toastMsg: '', dragOver: false, imageName: '', imageData: null, imageMime: null,
@@ -74,11 +74,37 @@ function sunaudit() {
     async init() {
       const r = await fetch('/api/demos').then(r => r.json());
       this.demos = r.demos; this.catalog = r.appliances;
-      this.apps = Object.values(r.appliances).map(a => ({ ...a, enabled: r.default_selection.includes(a.key) }));
+      this.places = r.places; this.sites = r.sites; this.market = r.market;
+      this.loadSite('home');
       this.rerunDebounced = debounce(() => this.runAudit({ reveal: false }), 350);
       const hashed = this.loadFromHash();
       window.addEventListener('hashchange', () => this.loadFromHash());
       if (!hashed && new URLSearchParams(location.search).get('demo') === '1') this.runDemoMode();
+    },
+
+    /* ---------- where it goes and what it powers ---------- */
+    loadSite(k) { this.site = k; const s = this.sites[k]; this.apps = s.apps.map(a => ({ ...JSON.parse(JSON.stringify(a)), enabled: s.selected.includes(a.key) })); },
+    async setSite(k) { if (k === this.site) return; this.loadSite(k); this.replyResult = null; this.fix = null; if (this.result) await this.runAudit({ reveal: false }); },
+    async setPlace(k) { if (k === this.location) return; this.location = k; this.replyResult = null; this.fix = null; if (this.result) await this.runAudit({ reveal: false }); },
+    placeInfo() { return this.places.find(p => p.key === this.location) || null; },
+    ccy() { return this.placeInfo()?.country === 'Nigeria' ? '₦' : ''; },
+    seasonMonth(k) { return this.placeInfo()?.seasons[k].month || ''; },
+    seasonText(k) { const p = this.placeInfo(); return p ? `${p.seasons[k].month} · ${p.seasons[k].sun_hours.toFixed(1)} sun h` : ''; },
+    sunRatio() { const p = this.placeInfo(); return p ? p.seasons.bright.sun_hours / p.seasons.dim.sun_hours : 1; },
+    yr() { return this.result.year.worst; },
+    yearSvg() {
+      const n = this.yr().nights, len = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const dark = this.yr().by_month; let out = '', d = 0;
+      len.forEach((L, m) => {
+        const y = m * 21 + 4;
+        out += `<text x="0" y="${y + 13}" style="fill:#94a3b8;font-size:12px">${names[m]}</text>`;
+        for (let i = 0; i < L; i++, d++) {
+          const h = n[d], c = h === 0 ? 'rgba(251,191,36,.75)' : h <= 1 ? '#7f1d1d' : h <= 4 ? '#b91c1c' : '#ef4444';
+          out += `<rect x="${36 + i * 18}" y="${y}" width="15" height="17" rx="3" fill="${c}"><title>${i + 1} ${names[m]}: ${h ? h + ' h without power' : 'power all night'}</title></rect>`;
+        }
+        out += `<text x="${638}" y="${y + 13}" text-anchor="end" style="fill:${dark[m] ? '#fca5a5' : '#64748b'};font-size:12px">${dark[m]}</text>`;
+      });
+      return out;
     },
 
     /* ---------- demo mode for screen recording: /?demo=1 ---------- */
@@ -93,10 +119,11 @@ function sunaudit() {
       await wait(400);
       while (this.revealRunning) await wait(100);
       await wait(2600);
+      scrollTo('year', 'center'); await wait(4200);
       scrollTo('fix', 'center'); await wait(1200);
       await this.findFix();
       await wait(3600);
-      this.morphFix('after', 'august'); await wait(2200);
+      this.morphFix('after', 'dim'); await wait(2200);
       scrollTo('send', 'center'); await wait(1200);
       this.toast('Questions ready to send on WhatsApp');
       const el = document.getElementById('send');
@@ -155,9 +182,9 @@ function sunaudit() {
     },
     async runAudit({ reveal = false } = {}) {
       if (!this.spec) return;
-      this.loading = true; this.error = '';
+      this.loading = true; this.error = ''; this.fix = null;
       try {
-        const r = await this.post('/api/audit', { spec: this.spec, appliances: this.selectedApps(), season: this.season });
+        const r = await this.post('/api/audit', { spec: this.spec, appliances: this.selectedApps(), season: this.season, location: this.location });
         this.applyResult(r, reveal);
       } catch (e) { this.error = e.message; }
       this.loading = false;
@@ -193,7 +220,7 @@ function sunaudit() {
     },
     pvScale() {
       const m = Math.max(1, ...this.cv.pv);
-      return m * (this.season === 'august' ? 5 / 3.2 : 1) * 1.12;
+      return m * (this.season === 'dim' ? this.sunRatio() : 1) * 1.12;
     },
     socPath(arr) { return (arr || this.cv.soc).map((v, i) => (i ? 'L' : 'M') + xAt(i).toFixed(1) + ' ' + ySoc(v).toFixed(1)).join(' '); },
     offPath(s0, on0) {
@@ -245,7 +272,7 @@ function sunaudit() {
       if (h >= 7 && h <= 18.5) { p = (h - 7) / 11.5; kind = 'sun'; } else { const hs = (h - 19.5 + 24) % 24; p = Math.min(1, hs / 11.5); kind = 'moon'; }
       return { x: 6 + 88 * p, y: 88 - 70 * Math.sin(Math.PI * p), kind };
     },
-    sunStrength() { return this.result ? (this.season === 'august' ? 0.55 : 1) : 1; },
+    sunStrength() { return this.result ? (this.season === 'dim' ? Math.max(0.35, 1 / this.sunRatio()) : 1) : 1; },
     gaugeColor() { const s = this.socAt(this.t), f = this.floorPct() ?? 0; if (!this.powerOnAt(this.t) || s <= f + 0.5) return 'var(--fail)'; if (s < f + 15) return 'var(--warn)'; return 'var(--pass)'; },
     endIdx() {
       const r = this.result; if (!r) return 0;
@@ -269,6 +296,7 @@ function sunaudit() {
       const r = this.result; if (!r) return 0;
       const w = r.scenarios.reduce((a, s) => (idxOfClock(s.first_off) ?? 999) < (idxOfClock(a.first_off) ?? 999) ? s : a, r.scenarios[0]);
       if (name === 'hours') return w.hours_without_power;
+      if (name === 'dark') return this.yr().dark_nights;
       if (name === 'low') return Math.round(Math.min(...this.target(r).soc));
       if (name === 'fails') return r.findings.filter(f => f.status === 'fail').length;
       if (name === 'missing') return r.missing_critical.length;
@@ -440,7 +468,7 @@ function sunaudit() {
       if (!this.replyText.trim()) { this.error = "Paste the vendor's reply first."; return; }
       this.loading = true; this.error = '';
       try {
-        const r = await this.post('/api/vendor-reply', { spec: this.spec, reply_text: this.replyText, appliances: this.selectedApps(), season: this.season });
+        const r = await this.post('/api/vendor-reply', { spec: this.spec, reply_text: this.replyText, appliances: this.selectedApps(), season: this.season, location: this.location });
         this.replyResult = r; this.spec = r.new_spec;
         this.applyResult(r.audit_after, true);
       } catch (e) { this.error = e.message; }
@@ -455,6 +483,7 @@ function sunaudit() {
     },
     vendorMessage() {
       const r = this.result; if (!r) return '';
+      if (this.paid) return this.complaintMessage();
       const qs = (r.questions || []).map((q, i) => `${i + 1}. ${q.question}`);
       const fails = r.findings.filter(f => f.status === 'fail' && f.id !== 'runtime').map(f => `- ${f.title}`);
       const price = r.spec.price_naira?.value ? ` (₦${fmtNum(r.spec.price_naira.value)})` : '';
@@ -465,6 +494,20 @@ function sunaudit() {
       if (rt && rt.status !== 'pass') m += `\n\nThe check also suggests: ${r.headline.toLowerCase().startsWith('power') ? r.headline : rt.title}, with the loads I plan to run.`;
       return m + `\n\nThank you. I'll be ready to proceed once these are clear.`;
     },
+    complaintMessage() {
+      const r = this.result, y = r.year, sure = (y.best || y.worst).dark_nights;
+      const price = r.spec.price_naira?.value ? ` for ₦${fmtNum(r.spec.price_naira.value)}` : '';
+      const promise = r.promise ? ` You told me it would give “${r.promise}”.` : '';
+      const fails = r.findings.filter(f => f.status === 'fail' && f.id !== 'runtime').map(f => `- ${f.title}`);
+      let m = `Good day. I bought the solar system in your quote${price}.${promise}`;
+      if (sure) m += ` An engineering check of your own figures shows it cannot do that: with the loads I run, power goes off on about ${sure} nights a year without grid supply.`;
+      else m += ` It is not performing as promised, and I would like us to settle it.`;
+      if (fails.length) m += `\n\nThe check also found:\n${fails.join('\n')}`;
+      if (this.fix?.possible && !this.fix.already_passes) m += `\n\nThe smallest change that would correct it is: ${this.fix.label.toLowerCase()}.`;
+      m += `\n\nPlease correct it, or refund me, and reply in writing with a date.`;
+      if (this.ccy() === '₦') m += ` Under section 122 of the Federal Competition and Consumer Protection Act 2018, goods that prove unsuitable for the purpose a buyer told the seller about can be returned for a refund.`;
+      return m + `\n\nI have the full audit report and can send it.`;
+    },
     copyQuestions() { navigator.clipboard.writeText(this.vendorMessage()).then(() => this.toast('Message copied')); },
     waLink() { return 'https://wa.me/?text=' + encodeURIComponent(this.vendorMessage()); },
 
@@ -473,11 +516,11 @@ function sunaudit() {
     opacityWord(s) { return s === 0 ? 'Fully disclosed' : s <= 25 ? 'Mostly disclosed' : s <= 50 ? 'Partly hidden' : 'Mostly hidden'; },
 
     /* ---------- find the fix ---------- */
-    fix: null, fixSeason: 'december', fixView: { soc: [], on: [] }, fixShowing: 'before', fixLoading: false,
+    fix: null, fixSeason: 'bright', fixView: { soc: [], on: [] }, fixShowing: 'before', fixLoading: false,
     async findFix() {
       this.fixLoading = true; this.fix = null;
       try {
-        const r = await this.post('/api/fix', { spec: this.spec, appliances: this.selectedApps(), season: this.season });
+        const r = await this.post('/api/fix', { spec: this.spec, appliances: this.selectedApps(), season: this.season, location: this.location });
         this.fix = r; this.fixSeason = this.season;
         this.fixView = { soc: [...r.before[this.fixSeason].soc], on: [...r.before[this.fixSeason].on] }; this.fixShowing = 'before';
         this.$nextTick(() => { document.getElementById('fix')?.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'center' }); if (r.possible && !r.already_passes) setTimeout(() => this.morphFix('after'), 600); });
@@ -539,7 +582,7 @@ function sunaudit() {
     shareState() {
       const spec = {};
       Object.entries(this.spec || {}).forEach(([k, f]) => { if (f && f.value !== null && f.value !== undefined) spec[k] = [f.value, f.source, f.snippet]; });
-      return { v: 1, s: spec, z: this.season, d: this.activeDemo, q: (this.quoteText || '').slice(0, 2000),
+      return { v: 1, s: spec, z: this.season, l: this.location, k: this.site, d: this.activeDemo, q: (this.quoteText || '').slice(0, 2000),
         a: this.apps.map(a => [a.key, a.enabled ? 1 : 0, a.running_w, a.hours[0][0], a.hours[0][1], a.source === 'user' ? 1 : 0]) };
     },
     shareUrl() {
@@ -554,7 +597,7 @@ function sunaudit() {
         const st = JSON.parse(decodeURIComponent(escape(atob(b))));
         const spec = {};
         Object.keys(SPEC_LABELS).forEach(k => { const f = st.s[k]; spec[k] = f ? { value: f[0], source: f[1], snippet: f[2] } : { value: null, source: 'quote', snippet: null }; });
-        this.spec = spec; this.season = st.z === 'august' ? 'august' : 'december'; this.activeDemo = st.d || null; this.quoteText = st.q || '';
+        this.spec = spec; this.season = st.z === 'august' || st.z === 'dim' ? 'dim' : 'bright'; this.location = this.places.some(p => p.key === st.l) ? st.l : 'lagos'; if (this.sites[st.k]) this.loadSite(st.k); this.activeDemo = st.d || null; this.quoteText = st.q || '';
         const demo = this.demos.find(d => d.id === st.d); this.sampleReply = demo ? demo.reply : null;
         (st.a || []).forEach(([key, en, w, s, e, user]) => { const a = this.apps.find(x => x.key === key); if (a) { a.enabled = !!en; a.running_w = w; a.hours = [[s, e]]; if (user) a.source = 'user'; } });
         this.runAudit({ reveal: true });
@@ -569,6 +612,7 @@ function sunaudit() {
       const r = this.result, rt = r.findings.find(f => f.id === 'runtime');
       const ampm = (c) => { const [h, m] = c.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
       if (r.verdict === 'PASSES STATED REQUIREMENTS') return 'My solar quote passed';
+      if (rt && rt.status === 'fail' && !this.offIdxs().length) return `My solar would go dark ${this.yr().dark_nights} nights a year`;
       if (rt && rt.status === 'fail') { const off = Math.min(...this.offIdxs()); return `My solar quote dies at ${ampm(clockAt(off))}`; }
       if (r.verdict === 'UNVERIFIED') return `My solar quote left out ${r.opacity.missing.length} of ${r.opacity.total} key specs`;
       return 'My solar quote failed its engineering check';

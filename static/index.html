@@ -12,15 +12,13 @@
 <meta property="og:image" content="/static/og.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<script src="https://cdn.tailwindcss.com/3.4.16"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+<link rel="preload" href="/static/fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/tw.css">
+<script src="/static/vendor/gsap.min.js"></script>
+<script src="/static/vendor/confetti.js"></script>
 <script src="/static/app.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/collapse@3.14.1/dist/cdn.min.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+<script defer src="/static/vendor/alpine-collapse.min.js"></script>
+<script defer src="/static/vendor/alpine.min.js"></script>
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body x-data="sunaudit()" x-init="init()">
@@ -44,9 +42,9 @@
 
   <!-- Hero -->
   <header class="pt-6 sm:pt-12 pb-10">
-    <p class="eyebrow mb-4">Solar quote audit · Lagos</p>
+    <p class="eyebrow mb-4">Solar quote audit · Built in Lagos</p>
     <h1 class="text-4xl sm:text-6xl font-bold leading-[1.02] max-w-4xl">A solar quote is a promise.<br><span class="text-slate-400">SunAudit tests the engineering behind it.</span></h1>
-    <p class="mt-5 text-base sm:text-lg muted max-w-2xl">Paste the vendor's WhatsApp quote. SunAudit checks it against electrical limits, plays out your night hour by hour, and turns what the vendor left out into questions to ask before you pay.</p>
+    <p class="mt-5 text-base sm:text-lg muted max-w-2xl">Families save for years to buy solar, then pay on trust. Paste the seller's quote. SunAudit shows the minute your lights go out, how many nights a year it happens, and what to ask before you pay.</p>
 
     <div class="mt-8 grid lg:grid-cols-5 gap-4">
       <!-- Drop zone -->
@@ -62,6 +60,12 @@
           <input type="file" accept="image/png,image/jpeg" class="hidden" x-ref="file" @change="onFile($event.target.files[0])">
           <div x-show="imageName" x-cloak class="mt-2 text-xs muted flex items-center gap-2"><span x-html="icon('image','icon icon-sm')"></span><span x-text="imageName"></span>
             <button class="underline" @click="clearImage()">remove</button></div>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-3 mt-3 px-1">
+          <div><div class="eyebrow mb-1.5">Where is it going?</div>
+            <div class="flex flex-wrap gap-1.5"><template x-for="p in places" :key="p.key"><button class="chip" :aria-pressed="location === p.key" @click="setPlace(p.key)" x-text="p.name"></button></template></div></div>
+          <div><div class="eyebrow mb-1.5">What must it keep on?</div>
+            <div class="flex flex-wrap gap-1.5"><template x-for="k in Object.keys(sites)" :key="k"><button class="chip" :aria-pressed="site === k" @click="setSite(k)" x-text="sites[k].name"></button></template></div></div>
         </div>
         <div class="flex items-center justify-between gap-3 mt-3 px-1 flex-wrap">
           <p class="text-xs dim">Read by Google Gemini. Every value keeps the exact words it came from.</p>
@@ -98,7 +102,7 @@
       <div class="glass-2 p-5">
         <svg viewBox="0 0 24 24" class="icon icon-lg text-amber-300 anim-drift"><path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.6 6.6 0 0 0 9.7 9.7z"/></svg>
         <h3 class="mt-3 font-semibold">2. Play the night</h3>
-        <p class="text-sm dim mt-1">Electrical checks and a 24-hour simulation, 15 minutes at a time. You see the exact minute the power runs out.</p>
+        <p class="text-sm dim mt-1">Electrical checks, then your night in 15-minute steps, then 365 real days of NASA sunlight. You see the minute it dies and how often.</p>
       </div>
       <div class="glass-2 p-5">
         <svg viewBox="0 0 24 24" class="icon icon-lg text-emerald-300"><rect x="4" y="3" width="16" height="18" rx="2"/><path class="anim-tick" d="M8 12.5l3 3 5-6"/></svg>
@@ -106,6 +110,36 @@
         <p class="text-sm dim mt-1">What the vendor left out becomes a short list of questions, ranked by how much each one changes the answer.</p>
       </div>
     </div>
+
+    <!-- Why -->
+    <section id="why" class="mt-12 glass p-6 sm:p-8 grid lg:grid-cols-5 gap-6" x-show="!result">
+      <div class="lg:col-span-2">
+        <p class="eyebrow">Why I built this</p>
+        <h2 class="text-2xl sm:text-3xl font-semibold mt-2 leading-tight">My mum needed solar for her shops, her warehouses and our house.</h2>
+      </div>
+      <div class="lg:col-span-3 space-y-3 muted text-sm sm:text-base">
+        <p>In Lagos, the public power supply fails so often that keeping the lights on becomes your own job. For my mum it was three jobs: the shops, the warehouses, and home.</p>
+        <p>So she did what so many Nigerians now do. She turned to solar. And we ran into the problem this app is about: a seller's promise, a page of numbers, and no way for an ordinary person to tell whether they add up.</p>
+        <p>I study mechanical engineering. The sums that catch a bad quote aren't secret. They just never reach the person who is paying. SunAudit puts them in her hands before the money leaves.</p>
+        <p class="text-white font-medium">Samuel Ojo, University of Lagos</p>
+      </div>
+    </section>
+
+    <!-- Market test -->
+    <section id="market" class="mt-5 glass p-6 sm:p-8" x-show="!result && market">
+      <template x-if="market"><div>
+        <p class="eyebrow">It isn't only us</p>
+        <h2 class="text-2xl sm:text-3xl font-semibold mt-2 leading-tight max-w-3xl"><span x-text="'We audited ' + market.n + ' solar packages advertised online in Nigeria. '"></span><span class="v-fail" x-text="market.surely_dark + ' go dark almost every night'"></span> <span>on the appliances their own adverts list.</span></h2>
+        <p class="text-sm muted mt-2 max-w-3xl"><span x-text="market.voltage_limit_stated"></span> of <span x-text="market.n"></span> stated the voltage limit that protects the inverter. <span x-text="market.surge_stated"></span> stated whether it can start a fridge.</p>
+        <div class="overflow-x-auto mt-4"><table class="clean">
+          <thead><tr><th>Package</th><th>The advert says it runs</th><th class="hidden sm:table-cell">Price</th><th>Dark nights a year</th></tr></thead>
+          <tbody><template x-for="m in market.rows" :key="m.id"><tr>
+            <td class="pr-3 font-medium" x-text="m.kit"></td><td class="pr-3 muted" x-text="m.claim"></td><td class="hidden sm:table-cell pr-3 tnum whitespace-nowrap" x-text="'₦' + fmtNum(m.price)"></td>
+            <td class="tnum whitespace-nowrap font-semibold" :class="m.dark_min >= 30 ? 'v-fail' : 'v-pass'" x-text="m.dark_min === m.dark_max ? m.dark_max : m.dark_min + '–' + m.dark_max"></td></tr></template></tbody>
+        </table></div>
+        <p class="text-[11px] dim mt-3">Lagos, 2025 weather, solar and battery only with no help from the grid, battery kept above its safe floor, SunAudit's default appliance sizes and hours. Cut every appliance's power by a quarter and it is still 6 of 9; cut it by half and it is 1. Some grid power would help too. Adverts read 23–25 December 2026. Sellers' names are left out because the problem is how quotes are written, not one shop.</p>
+      </div></template>
+    </section>
   </header>
 
   <div x-show="loading && !result" x-cloak class="space-y-4 pb-10" aria-hidden="true">
@@ -129,10 +163,11 @@
           <div class="font-display text-xl sm:text-3xl font-semibold pb-1" x-text="result.headline"></div>
         </div>
         <p class="mt-3 text-sm sm:text-base muted" x-show="result.promise">The vendor promised <span id="promise-strike" class="strike font-semibold text-white" x-text="'“' + result.promise + '”'"></span></p>
+        <p class="mt-2 text-sm sm:text-base" style="color:#fca5a5" x-show="mode() === 'out' || (verdictKey() === 'fail' && yr().dark_nights > 36)" x-text="sites[site]?.when_off"></p>
         <p class="mt-1 text-sm dim" x-text="result.verdict_reason"></p>
         <div class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div class="glass-2 p-3"><div class="text-2xl font-display font-semibold"><span :data-count="metric('hours')" data-dec="1" x-text="metric('hours').toFixed(1)"></span><span class="text-sm dim"> h</span></div><div class="text-xs dim">without power (worst case)</div></div>
-          <div class="glass-2 p-3"><div class="text-2xl font-display font-semibold"><span :data-count="metric('low')" x-text="metric('low')"></span><span class="text-sm dim">%</span></div><div class="text-xs dim">lowest battery charge</div></div>
+          <div class="glass-2 p-3"><div class="text-2xl font-display font-semibold"><span :data-count="metric('hours')" data-dec="1" x-text="metric('hours').toFixed(1)"></span><span class="text-sm dim"> h</span></div><div class="text-xs dim">without power, day one (worst case)</div></div>
+          <div class="glass-2 p-3"><div class="text-2xl font-display font-semibold" :class="metric('dark') ? 'v-fail' : 'v-pass'"><span :data-count="metric('dark')" x-text="metric('dark')"></span><span class="text-sm dim"> / 365</span></div><div class="text-xs dim">dark nights a year (worst case)</div></div>
           <div class="glass-2 p-3"><div class="text-2xl font-display font-semibold" :class="metric('fails') && 'v-fail'"><span :data-count="metric('fails')" x-text="metric('fails')"></span></div><div class="text-xs dim">checks failed</div></div>
           <div class="glass-2 p-3"><div class="text-2xl font-display font-semibold" :class="metric('missing') && 'v-warn'"><span :data-count="metric('missing')" x-text="metric('missing')"></span><span class="text-sm dim"> / 8</span></div><div class="text-xs dim">critical specs not stated</div></div>
         </div>
@@ -181,7 +216,7 @@
             <div class="eyebrow" style="color:rgba(255,255,255,.6)">Time</div>
             <div class="clock tnum" x-text="clockText"></div>
           </div>
-          <div class="absolute right-4 top-3 w-36 sm:w-44">
+          <div class="absolute right-3 top-2 w-36 sm:w-44 rounded-xl px-2 py-1" style="background:rgba(5,9,20,.72);z-index:1">
             <div class="flex justify-between items-baseline"><span class="eyebrow" style="color:rgba(255,255,255,.6)">Battery</span>
               <span class="font-display font-semibold text-xl tnum" x-text="Math.round(socAt(t)) + '%'"></span></div>
             <div class="gauge mt-1"><div :style="`width:${socAt(t)}%; background:${gaugeColor()}`"></div></div>
@@ -197,7 +232,7 @@
 
         <!-- SVG chart -->
         <div class="chart">
-          <svg :viewBox="`0 0 ${CH.W} ${CH.H}`" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="96" :aria-valuenow="Math.round(t)" :aria-valuetext="readout() ? readout().time + ', battery ' + readout().soc + ' percent' : ''"
+          <svg viewBox="0 0 1000 330" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="96" :aria-valuenow="Math.round(t)" :aria-valuetext="readout() ? readout().time + ', battery ' + readout().soc + ' percent' : ''"
                :aria-label="'Battery charge over 24 hours. ' + result.headline + '. Use arrow keys to move through the night.'"
                style="cursor:ew-resize" @pointerdown="scrubStart($event)" @pointermove="scrubMove($event)" @pointerup="scrubEnd()" @pointercancel="scrubEnd()" @keydown="scrubKey($event)">
             <defs>
@@ -242,18 +277,51 @@
 
         <!-- Controls -->
         <div class="flex flex-wrap items-center gap-2">
-          <span class="eyebrow mr-1">Season</span>
-          <button class="chip" :aria-pressed="season === 'december'" @click="setSeason('december')"><span x-html="icon('sun','icon icon-sm')"></span>December · 5.0 sun h</button>
-          <button class="chip" :aria-pressed="season === 'august'" @click="setSeason('august')"><span x-html="icon('sun','icon icon-sm')"></span>August rains · 3.2 sun h</button>
+          <span class="eyebrow mr-1">Typical day in</span>
+          <button class="chip" :aria-pressed="season === 'bright'" @click="setSeason('bright')"><span x-html="icon('sun','icon icon-sm')"></span><span x-text="seasonText('bright')"></span></button><!--December · 5.0 sun h</button>
+--><button class="chip" :aria-pressed="season === 'dim'" @click="setSeason('dim')"><span x-html="icon('sun','icon icon-sm')"></span><span x-text="seasonText('dim')"></span></button><!--August rains · 3.2 sun h-->
         </div>
       </section>
     </div>
+
+    <!-- A real year -->
+    <section id="year" class="reveal-finding glass p-5">
+      <div class="flex items-start justify-between gap-4 flex-wrap">
+        <div><h2 class="font-semibold text-lg">The same system, through a real year</h2>
+          <p class="text-sm dim mt-1" x-text="'One night can be luck. This is every night of 2025 in ' + result.year.place + ', using NASA\'s record of the sun that actually fell.'"></p></div>
+        <div class="flex flex-wrap gap-1.5"><template x-for="p in places" :key="p.key"><button class="chip" :aria-pressed="location === p.key" @click="setPlace(p.key)" x-text="p.name"></button></template></div>
+      </div>
+      <div class="grid lg:grid-cols-12 gap-6 mt-4 items-start">
+        <div class="lg:col-span-4">
+          <div class="font-display font-bold leading-none text-6xl sm:text-7xl tnum" :class="yr().dark_nights ? 'v-fail' : 'v-pass'" x-text="yr().dark_nights"></div>
+          <div class="font-display text-lg font-semibold mt-1">dark nights out of 365</div>
+          <ul class="text-sm muted mt-3 space-y-1">
+            <li x-show="result.year.best && result.year.best.dark_nights !== yr().dark_nights" x-text="'At best ' + (result.year.best || {}).dark_nights + ', if the vendor\'s missing specs turn out well'"></li>
+            <li x-show="yr().dark_nights" x-text="'Longest run: ' + yr().longest_streak + (yr().longest_streak === 1 ? ' night' : ' nights in a row')"></li>
+            <li x-show="yr().dark_nights && yr().dark_nights < 350" x-text="'Worst month: ' + yr().worst_month + ', ' + yr().worst_month_nights + (yr().worst_month_nights === 1 ? ' night' : ' nights')"></li>
+            <li x-show="yr().dark_nights" x-text="fmtNum(yr().hours_off) + ' hours off across the year'"></li>
+            <li x-show="yr().dark_nights > 36 && ccy() === '₦' && genSolarPrice()" class="pt-2" style="color:#fca5a5" x-text="'You pay ' + naira(genSolarPrice()) + ' for solar, then still buy about ' + naira(yr().dark_nights * gen.litres * gen.price) + ' of petrol a year for the generator.'"></li>
+          </ul>
+        </div>
+        <div class="lg:col-span-8">
+          <svg viewBox="0 0 640 262" class="w-full h-auto" role="img" :aria-label="yr().dark_nights + ' dark nights out of 365 in ' + result.year.place" x-html="yearSvg()"></svg>
+          <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] dim mt-1">
+            <span><span class="inline-block w-2.5 h-2.5 rounded-sm align-middle mr-1" style="background:rgba(251,191,36,.75)"></span>Power all night</span>
+            <span><span class="inline-block w-2.5 h-2.5 rounded-sm align-middle mr-1" style="background:#7f1d1d"></span>Off for up to 1 hour</span>
+            <span><span class="inline-block w-2.5 h-2.5 rounded-sm align-middle mr-1" style="background:#b91c1c"></span>1 to 4 hours</span>
+            <span><span class="inline-block w-2.5 h-2.5 rounded-sm align-middle mr-1" style="background:#ef4444"></span>Over 4 hours</span>
+          </div>
+        </div>
+      </div>
+      <p class="text-[11px] dim mt-3">Solar and battery only, with no help from the grid. The battery carries its charge from one day to the next, so several grey days in a row do more harm than one. Generator cost uses the litres and price you set further down.</p>
+    </section>
 
     <!-- Appliance builder -->
     <section class="glass p-5">
       <div class="flex items-baseline justify-between flex-wrap gap-2">
         <h2 class="font-semibold text-lg">What you'll run</h2>
-        <p class="text-xs dim">Defaults are labelled assumptions. Change anything and the night re-runs.</p>
+        <div class="flex flex-wrap items-center gap-1.5"><template x-for="k in Object.keys(sites)" :key="k"><button class="chip" :aria-pressed="site === k" @click="setSite(k)" x-text="sites[k].name"></button></template></div>
+        <p class="text-xs dim w-full">Defaults are labelled assumptions. Change anything and the night re-runs.</p>
       </div>
       <div class="mt-4 grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <template x-for="a in apps" :key="a.key">
@@ -305,11 +373,12 @@
 
       <div id="send" class="lg:col-span-3 glass p-5">
         <div class="flex items-baseline justify-between gap-2 flex-wrap">
-          <h2 class="font-semibold text-lg">Ask your vendor before paying</h2>
-          <span class="text-xs dim">Ranked by how much each answer moves the result</span>
+          <h2 class="font-semibold text-lg" x-text="paid ? 'Already paid? Send them the evidence' : 'Ask your vendor before paying'"></h2>
+          <div class="flex gap-1.5"><button class="chip" :aria-pressed="!paid" @click="paid = false">Before I pay</button><button class="chip" :aria-pressed="paid" @click="paid = true">I already paid</button></div>
         </div>
-        <template x-if="!result.questions.length"><p class="text-sm muted mt-3">No open questions. Every critical spec is stated.</p></template>
-        <ol class="mt-3 space-y-3">
+        <template x-if="!paid && !result.questions.length"><p class="text-sm muted mt-3">No open questions. Every critical spec is stated.</p></template>
+        <p class="text-xs dim mt-2" x-show="paid && ccy() === '₦'">Nigeria's consumer protection act (FCCPA 2018, section 122) allows a refund when goods prove unsuitable for a purpose you told the seller about. This is general information, not legal advice.</p>
+        <ol class="mt-3 space-y-3" x-show="!paid">
           <template x-for="(q, i) in result.questions" :key="q.key">
             <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-white/10 text-xs font-semibold flex items-center justify-center flex-none tnum" x-text="i + 1"></span>
               <div><div class="text-sm font-medium" x-text="q.question"></div><div class="text-xs mt-0.5" style="color:#fcd34d" x-text="'Why: ' + q.impact"></div></div></li>
@@ -331,7 +400,7 @@
       <div class="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h2 class="font-semibold text-lg">Find the fix</h2>
-          <p class="text-sm dim mt-1">Searches battery count, panel wiring and inverter size for the smallest change that passes both December and August.</p>
+          <p class="text-sm dim mt-1">Searches battery count, panel wiring and inverter size for the smallest change that survives a typical day in the brightest and the dimmest month, then replays the whole year on it.</p>
         </div>
         <button class="btn btn-primary" @click="findFix()" :disabled="fixLoading"><span x-html="icon('wrench','icon icon-sm')"></span><span x-text="fixLoading ? 'Searching…' : (fix ? 'Search again' : 'Find the fix')"></span></button>
       </div>
@@ -346,8 +415,9 @@
             <div class="font-display text-2xl font-semibold" :class="fix.already_passes ? 'v-pass' : ''" x-text="fix.label"></div>
             <ul class="space-y-2 text-sm muted">
               <template x-for="c in fix.changes" :key="c"><li class="flex gap-2"><span class="v-pass mt-0.5" x-html="icon('check','icon icon-sm')"></span><span x-text="c"></span></li></template>
-              <li x-show="fix.already_passes" class="flex gap-2"><span class="v-pass mt-0.5" x-html="icon('check','icon icon-sm')"></span><span>The system as quoted already passes both seasons.</span></li>
+              <li x-show="fix.already_passes" class="flex gap-2"><span class="v-pass mt-0.5" x-html="icon('check','icon icon-sm')"></span><span>The system as quoted already passes both months.</span></li>
             </ul>
+            <div class="glass-2 p-3 flex items-baseline gap-2" x-show="!fix.already_passes"><span class="text-xs dim">Dark nights a year</span><b class="font-display text-2xl v-fail tnum" x-text="fix.nights_before"></b><span class="dim">→</span><b class="font-display text-2xl v-pass tnum" x-text="fix.nights_after"></b></div>
             <p class="text-xs dim" x-text="fix.note"></p>
             <div x-show="fix.caveats.length" class="text-xs" style="color:#fcd34d"><span class="font-semibold">Still unverified:</span> <span x-text="fix.caveats.join('; ')"></span></div>
             <button x-show="!fix.already_passes" class="btn btn-green btn-sm" @click="applyFix()"><span x-html="icon('check','icon icon-sm')"></span>Apply and re-run the audit</button>
@@ -359,12 +429,12 @@
                 <button class="chip" :aria-pressed="fixShowing === 'after'" @click="morphFix('after')" x-show="!fix.already_passes">With the fix</button>
               </div>
               <div class="flex gap-1">
-                <button class="chip" :aria-pressed="fixSeason === 'december'" @click="morphFix(fixShowing, 'december')">December</button>
-                <button class="chip" :aria-pressed="fixSeason === 'august'" @click="morphFix(fixShowing, 'august')">August</button>
+                <button class="chip" :aria-pressed="fixSeason === 'bright'" @click="morphFix(fixShowing, 'bright')" x-text="seasonMonth('bright')"></button>
+                <button class="chip" :aria-pressed="fixSeason === 'dim'" @click="morphFix(fixShowing, 'dim')" x-text="seasonMonth('dim')"></button>
               </div>
             </div>
             <div class="chart mt-3">
-              <svg :viewBox="`0 0 ${CH.W} ${CH.H}`" role="img" :aria-label="'Battery curve ' + fixShowing + ' the fix: ' + fixPowerOff()">
+              <svg viewBox="0 0 1000 330" role="img" :aria-label="'Battery curve ' + fixShowing + ' the fix: ' + fixPowerOff()">
                 <g class="axis" x-html="axisSvg()"></g>
                 <line :x1="xAt(0)" :x2="xAt(STEPS)" :y1="ySoc(100)" :y2="ySoc(100)" stroke="#94a3b8" stroke-dasharray="7 6" stroke-width="1.3"/>
                 <path :d="fixView.soc.length ? socPath(fixView.soc) : ''" fill="none" stroke="#10B981" stroke-width="3" stroke-linejoin="round"/>
@@ -517,7 +587,7 @@
     <div class="rp-brand"><svg viewBox="0 0 32 32" width="26" height="26"><circle cx="16" cy="16" r="15" fill="#0b1530"/><path d="M22 18.5A7.5 7.5 0 1 1 13.5 10a5.8 5.8 0 0 0 8.5 8.5z" fill="#FBBF24"/></svg>
       <div><div class="rp-title">SunAudit</div><div class="rp-sub">Solar quote engineering audit</div></div></div>
     <div class="rp-meta"><div x-text="'Issued ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })"></div>
-      <div x-text="'Season: ' + (result.season === 'december' ? 'December (5.0 sun h)' : 'August (3.2 sun h)')"></div><div>Location basis: Lagos</div></div>
+      <div x-text="'Typical day: ' + seasonText(result.season)"></div><div x-text="'Location: ' + result.location.name + ', ' + result.location.country"></div></div>
   </div>
 
   <div class="rp-verdict" :class="'rp-' + verdictKey()">
@@ -528,13 +598,13 @@
 
   <table class="rp-kpi"><tr>
     <td><b x-text="metric('hours').toFixed(1) + ' h'"></b><span>without power (worst case)</span></td>
-    <td><b x-text="metric('low') + '%'"></b><span>lowest battery charge</span></td>
+    <td><b x-text="metric('dark') + ' / 365'"></b><span>dark nights in 2025 weather (worst case)</span></td>
     <td><b x-text="metric('fails')"></b><span>checks failed</span></td>
     <td><b x-text="result.opacity.score + '%'"></b><span>opacity (critical specs not stated)</span></td>
   </tr></table>
 
   <h3>1. Battery state of charge, 19:30 to 19:30</h3>
-  <svg :viewBox="`0 0 ${CH.W} ${CH.H}`" class="rp-chart">
+  <svg viewBox="0 0 1000 330" class="rp-chart">
     <rect :x="xAt(0)" :y="CH.T" :width="xAt(STEPS) - xAt(0)" :height="CH.H - CH.T - CH.B" fill="none" stroke="#d1d5db"/>
     <line :x1="xAt(0)" :x2="xAt(STEPS)" :y1="ySoc(100)" :y2="ySoc(100)" stroke="#6b7280" stroke-dasharray="6 5"/>
     <line x-show="floorPct() !== null" :x1="xAt(0)" :x2="xAt(STEPS)" :y1="ySoc(floorPct() || 0)" :y2="ySoc(floorPct() || 0)" stroke="#dc2626" stroke-dasharray="2 4"/>
