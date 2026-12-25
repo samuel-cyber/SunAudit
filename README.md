@@ -83,6 +83,3 @@ pytest -q
 FastAPI and Pydantic; Alpine.js, GSAP, canvas-confetti and Tailwind CSS, all bundled in `static/` with the Inter and Space Grotesk fonts, so the page calls no outside servers. Google Gemini reads quotes. Weather from NASA POWER. pvlib for validation. Built with Claude Code.
 
 To rebuild the CSS: `npx tailwindcss@3.4.16 -c tailwind.config.js -i tailwind.css -o static/tw.css --minify`
-
-## History
-The first version was built on 20 December 2026 and entered in Zura Hack. For GenHacks we added the real-weather engine, year replay, market test, validation, cold-weather voltage, four places, shop and warehouse modes, kWh batteries and the complaint letter.
