@@ -2,11 +2,13 @@
 import itertools
 
 from . import physics as p
+from .climate import resolve
 from .schema import (CRITICAL_FIELDS, FIELD_LABELS, SPEC_FIELDS, Appliance, Field, QuoteSpec,
                      default_appliances)
 
 CHECK_WEIGHT = {"string_voc": 90, "surge": 90, "battery_arrangement": 60}  # minutes-equivalent for ranking
 SEVERITY = {"fail": 0, "unverified": 1, "warn": 2, "pass": 3}
+MAX_DARK_NIGHTS = 36  # one night in ten. More than that and "it lasts the night" is not a fair description.
 BATTERY_FIELDS = ["battery_model", "battery_ah", "battery_chemistry", "battery_voltage", "battery_count", "battery_dod_max"]
 
 QUESTION_GROUPS = [
@@ -61,6 +63,21 @@ def _battery_scenarios(spec: QuoteSpec, dod_shift=None):
     return out
 
 
+def with_kwh(spec: QuoteSpec) -> QuoteSpec:
+    """Lithium is usually sold in kWh ("10kWh lithium"), not Ah. Convert once, keeping the vendor's own words
+    as the source. The stored energy is the same whatever voltage is used for the conversion."""
+    if not spec.known("battery_kwh") or spec.known("battery_ah"):
+        return spec
+    s = spec.model_copy(deep=True)
+    k = s.battery_kwh
+    if not s.known("battery_voltage"):
+        s.battery_voltage = Field(value=s.v("system_voltage") or 48, source="assumed")
+    if not s.known("battery_count"):
+        s.battery_count = Field(value=1, source="assumed")
+    s.battery_ah = Field(value=round(k.value * 1000 / s.v("battery_voltage"), 1), source=k.source, snippet=k.snippet)
+    return s
+
+
 def _pv_inputs(spec: QuoteSpec):
     a = []
     count = spec.v("panel_count") if spec.known("panel_count") else 4
@@ -79,19 +96,21 @@ def _off_minutes(result):
 
 def run_scenarios(spec, appliances, season, pv_enabled=True, dod_shift=None):
     pc, pw, pv_assume = _pv_inputs(spec)
-    daily = p.pv_daily_wh(pc, pw, season) if pv_enabled else 0.0
+    sky = resolve(season)
+    daily = p.pv_daily_wh(pc, pw, sky) if pv_enabled else 0.0
     scenarios = []
     for label, b, assume in _battery_scenarios(spec, dod_shift):
         nameplate, floor, dod, _ = p.battery_energy(b["count"], b["voltage"], b["ah"], b["chemistry"], b["dod"])
-        r = p.simulate(nameplate, floor, p.CHARGE_EFF[b["chemistry"]], daily, appliances)
+        r = p.simulate(nameplate, floor, p.CHARGE_EFF[b["chemistry"]], daily, appliances, (sky.start, sky.end))
         scenarios.append({"label": label, "result": r, "assumptions": assume,
                           "battery": {**b, "dod": dod, "nameplate_wh": nameplate, "floor_wh": floor}})
     return scenarios, pv_assume
 
 
-def evaluate(spec: QuoteSpec, appliances: list[Appliance], season: str):
+def evaluate(spec: QuoteSpec, appliances: list[Appliance], season):
+    sky = season = resolve(season)
     checks = [
-        p.check_string_voc(spec), p.check_string_vmp(spec), p.check_string_isc(spec), p.check_array_power(spec),
+        p.check_string_voc(spec, sky.place), p.check_string_vmp(spec), p.check_string_isc(spec), p.check_array_power(spec),
         p.check_inverter_power(spec, appliances), p.check_surge(spec, appliances), p.check_battery_arrangement(spec),
     ]
     by_id = {c.id: c for c in checks}
@@ -106,11 +125,12 @@ def evaluate(spec: QuoteSpec, appliances: list[Appliance], season: str):
     assumptions += pv_assume
     if any(a.source == "assumed" for a in appliances):
         assumptions.append("appliance loads and hours (defaults)")
-    assumptions.append(f"{p.SEASON_SUN_HOURS[season]} sun hours in {season.title()} (approximate; site data needed)")
+    assumptions.append(f"{sky.sun_hours:.1f} sun hours a day, the {sky.month} 2025 average in {sky.place.name} (NASA POWER), on panels tilted {sky.place.tilt}° with no shade")
     assumptions += ["performance ratio 0.70", "inverter efficiency 0.90"]
 
     pv_note = "" if pv_enabled else "Solar harvest set to 0: the panel string is outside the inverter's PV limits as wired."
-    stated_battery = all(spec.stated(f) for f in ["battery_count", "battery_voltage", "battery_ah", "battery_chemistry"])
+    stated_battery = all(spec.stated(f) for f in ["battery_count", "battery_ah", "battery_chemistry"]) and (
+        spec.stated("battery_voltage") or spec.stated("battery_kwh"))
     runtime = p.check_runtime(scenarios, stated_battery, assumptions,
                               p._vendor(spec, ["battery_count", "battery_voltage", "battery_ah", "battery_chemistry", "promise_text"]),
                               pv_note)
@@ -180,6 +200,34 @@ def _with(spec: QuoteSpec, **values) -> QuoteSpec:
     return s
 
 
+def year(spec, appliances, season, pv_enabled=True):
+    """Dark nights in a real year, for the worst and best plausible battery."""
+    where = resolve(season).place
+    pc, pw, _ = _pv_inputs(spec)
+    runs = []
+    for label, b, _ in _battery_scenarios(spec):
+        nameplate, floor, dod, _ = p.battery_energy(b["count"], b["voltage"], b["ah"], b["chemistry"], b["dod"])
+        runs.append({"label": label, **p.replay_year(nameplate, floor, p.CHARGE_EFF[b["chemistry"]],
+                                                     pc * pw if pv_enabled else 0, appliances, where)})
+    runs.sort(key=lambda r: -r["dark_nights"])
+    return {"worst": runs[0], "best": runs[-1] if len(runs) > 1 else None, "place": where.name, "year": 2025}
+
+
+def _year_check(ev, dark, dark_best, sky, spec):
+    """A full battery can carry one night even if the panels never refill it. The year shows that; a single day can't."""
+    rt = ev["runtime"]
+    note = f" Replayed through all of 2025 in {sky.place.name}, it goes dark on {dark if dark == dark_best else f'{dark_best} to {dark}'} of 365 nights."
+    rt.calculation += note
+    if rt.status not in ("pass", "warn") or dark <= MAX_DARK_NIGHTS:
+        return
+    if dark_best > MAX_DARK_NIGHTS:
+        rt.status, rt.title = "fail", f"Survives the first night, then goes dark on {dark_best} nights a year"
+        rt.stated_backed = all(spec.stated(f) for f in ("battery_count", "battery_ah", "battery_chemistry", "panel_count", "panel_watts"))
+    else:
+        rt.status, rt.title = "unverified", f"Could go dark on up to {dark} nights a year"
+    rt.why_it_matters = "The battery starts full, but the panels don't put back what each night takes out, so it runs down and stays down."
+
+
 def options(spec, appliances, season, ev, missing_critical):
     base = {c.id: c for c in ev["findings"]}
     problems = {i: c for i, c in base.items() if c.status in ("fail", "warn")}
@@ -216,7 +264,7 @@ def options(spec, appliances, season, ev, missing_critical):
         lo, hi = spec.v("mppt_min_v"), spec.v("mppt_max_v")
         found = None
         for n in sorted([d for d in range(1, pc + 1) if pc % d == 0], reverse=True):
-            if voc * n * p.VOC_MARGIN <= vmax and lo <= vmp * n <= hi:
+            if voc * n * season.place.voc_factor <= vmax and lo <= vmp * n <= hi:
                 found = n
                 break
         if found:
@@ -249,11 +297,16 @@ def options(spec, appliances, season, ev, missing_critical):
     return rows
 
 
-def audit(spec: QuoteSpec, appliances: list[Appliance] | None = None, season: str = "december"):
+def audit(spec: QuoteSpec, appliances: list[Appliance] | None = None, season="bright", location="lagos"):
+    season = resolve(season, location)
+    spec = with_kwh(spec)
     appliances = default_appliances() if appliances is None else appliances
     missing_critical = spec.missing(CRITICAL_FIELDS)
     ev = evaluate(spec, appliances, season)
-    findings = ev["findings"]
+    yr = year(spec, appliances, season, ev["pv_enabled"])
+    dark, dark_best = yr["worst"]["dark_nights"], (yr["best"] or yr["worst"])["dark_nights"]
+    _year_check(ev, dark, dark_best, season, spec)
+    findings = sorted(ev["findings"], key=lambda c: SEVERITY[c.status])
 
     if any(c.status == "fail" and c.stated_backed for c in findings):
         verdict = "FAILS"
@@ -265,6 +318,9 @@ def audit(spec: QuoteSpec, appliances: list[Appliance] | None = None, season: st
         verdict = "PASSES STATED REQUIREMENTS"
         reason = "Every check passes on the values stated. Not a guarantee: a site survey is still needed."
 
+    if verdict == "PASSES STATED REQUIREMENTS" and dark:
+        reason = (f"Every check passes on a typical {season.month} day. In {season.place.name}'s real 2025 weather it would still go dark "
+                  f"on {dark} night{'s' if dark > 1 else ''}. Not a guarantee: a site survey is still needed.")
     questions = sensitivity(spec, appliances, season, ev)
     not_stated = [{"field": f, "label": FIELD_LABELS[f], "critical": f in CRITICAL_FIELDS}
                   for f in SPEC_FIELDS if not spec.known(f)
@@ -276,7 +332,9 @@ def audit(spec: QuoteSpec, appliances: list[Appliance] | None = None, season: st
         "verdict_reason": reason,
         "headline": ev["runtime"].title,
         "promise": spec.v("promise_text"),
-        "season": season,
+        "season": season.key,
+        "location": season.place.public(),
+        "year": yr,
         "findings": [c.model_dump() for c in findings],
         "missing_critical": [{"field": f, "label": FIELD_LABELS[f]} for f in missing_critical],
         "opacity": {"score": round(100 * len(missing_critical) / len(CRITICAL_FIELDS)),
@@ -303,11 +361,11 @@ WIRING_FIELDS = ["panel_voc", "panel_vmp", "pv_max_voc", "mppt_min_v", "mppt_max
 KVA_STEPS = (3.5, 5, 7.5, 10, 12, 15)
 
 
-def _night_ok(spec, appliances):
+def _night_ok(spec, appliances, location="lagos"):
     """True if no check fails, no power cut and the battery refills by sunset, in both seasons."""
     results = {}
-    for season in ("december", "august"):
-        ev = evaluate(spec, appliances, season)
+    for season in ("bright", "dim"):
+        ev = evaluate(spec, appliances, resolve(season, location))
         if any(f.status == "fail" for f in ev["findings"]) or ev["runtime"].status != "pass":
             return False, None
         if not all(s["result"]["full_by_sunset"] for s in ev["scenarios"]):
@@ -316,7 +374,7 @@ def _night_ok(spec, appliances):
     return True, results
 
 
-def _wirings(spec, panel_count):
+def _wirings(spec, panel_count, voc_factor):
     """Series counts that keep the string inside the inverter's limits; current wiring if limits are unknown."""
     if spec.missing(WIRING_FIELDS):
         n = spec.v("panels_in_series")
@@ -324,7 +382,7 @@ def _wirings(spec, panel_count):
     voc, vmp, vmax = spec.v("panel_voc"), spec.v("panel_vmp"), spec.v("pv_max_voc")
     lo, hi = spec.v("mppt_min_v"), spec.v("mppt_max_v")
     out = [n for n in range(panel_count, 0, -1)
-           if panel_count % n == 0 and voc * n * p.VOC_MARGIN <= vmax and lo <= vmp * n <= hi]
+           if panel_count % n == 0 and voc * n * voc_factor <= vmax and lo <= vmp * n <= hi]
     return out
 
 
@@ -350,12 +408,14 @@ def _series_summary(ev):
             "on": [pt["power_on"] for pt in worst["result"]["series"]]}
 
 
-def find_fix(spec: QuoteSpec, appliances: list[Appliance] | None = None):
+def find_fix(spec: QuoteSpec, appliances: list[Appliance] | None = None, location="lagos"):
     """Search battery count, panel count/wiring and inverter size for the smallest change that
-    passes both December and August with the existing physics."""
+    passes a typical day in both the brightest and dimmest month, then replay the whole year on it."""
+    spec = with_kwh(spec)
+    bright, dim = resolve("bright", location), resolve("dim", location)
     appliances = default_appliances() if appliances is None else appliances
     missing = spec.missing(FIX_NEEDS)
-    before = {s: _series_summary(evaluate(spec, appliances, s)) for s in ("december", "august")}
+    before = {s.key: _series_summary(evaluate(spec, appliances, s)) for s in (bright, dim)}
     if missing:
         return {"possible": False, "before": before, "missing": [FIELD_LABELS[m] for m in missing],
                 "reason": "Can't search for a fix until the vendor states: " + ", ".join(FIELD_LABELS[m] for m in missing) + "."}
@@ -363,7 +423,7 @@ def find_fix(spec: QuoteSpec, appliances: list[Appliance] | None = None):
     bv, count, sv = spec.v("battery_voltage"), spec.v("battery_count"), spec.v("system_voltage")
     unit = int(sv // bv) if sv and sv % bv == 0 and sv >= bv else 1
     pc = spec.v("panel_count")
-    base_ev = evaluate(spec, appliances, "december")
+    base_ev = evaluate(spec, appliances, bright)
     inverter_bad = any(f.status == "fail" for f in base_ev["checks"] if f.id in ("inverter_power", "surge"))
     peak, _ = p.peak_running_load(appliances)
     surge, _ = p.peak_surge_load(appliances)
@@ -373,7 +433,7 @@ def find_fix(spec: QuoteSpec, appliances: list[Appliance] | None = None):
     for add_units in range(0, 7):
         for add_panels in (0, 2, 4, 6):
             P = pc + add_panels
-            for n in _wirings(spec, P):
+            for n in _wirings(spec, P, bright.place.voc_factor):
                 for kva in kvas:
                     rewire = (n, P // n) if n and n != spec.v("panels_in_series") else None
                     cost = add_units * unit * 1.0 + add_panels * 0.5 + (0.25 if rewire else 0) + (3 if kva else 0)
@@ -391,8 +451,11 @@ def find_fix(spec: QuoteSpec, appliances: list[Appliance] | None = None):
         if kva:
             values.update(inverter_kva=kva, inverter_watts=None, inverter_surge_watts=2 * kva * 1000 * p.POWER_FACTOR)
         trial = _with(spec, **values) if values else spec
-        ok, evs = _night_ok(trial, appliances)
+        ok, evs = _night_ok(trial, appliances, location)
         if not ok:
+            continue
+        nights_after = year(trial, appliances, bright)["worst"]["dark_nights"]
+        if nights_after > MAX_DARK_NIGHTS:
             continue
         changes = []
         if rewire:
@@ -408,7 +471,9 @@ def find_fix(spec: QuoteSpec, appliances: list[Appliance] | None = None):
             "possible": True, "already_passes": not values, "label": _fix_label(rewire, add_bat, add_panels, kva),
             "changes": changes, "caveats": caveats, "spec_after": trial.model_dump(), "before": before,
             "after": {s: _series_summary(evs[s]) for s in evs},
-            "note": "Added equipment uses the same specs as quoted. Passing means no failed check, no power cut, and a full battery by sunset in both December and August.",
+            "nights_before": year(spec, appliances, bright, base_ev["pv_enabled"])["worst"]["dark_nights"],
+            "nights_after": nights_after,
+            "note": f"Added equipment uses the same specs as quoted. Passing means no failed check, no more than 36 dark nights in the year, no power cut, and a full battery by sunset on a typical day in both {bright.month} and {dim.month}. A run of storm days can still beat it, which is what the year count shows.",
         }
     return {"possible": False, "before": before, "missing": [],
-            "reason": "No combination within +6 batteries, +6 panels, rewiring and a larger inverter passes both seasons."}
+            "reason": "No combination within +6 batteries, +6 panels, rewiring and a larger inverter gets this through the year. It needs a bigger system, or fewer appliances on it."}

@@ -1,21 +1,19 @@
 """Deterministic physics for SunAudit. Pure functions, no AI."""
 import math
 
+from .climate import MONTH_OF_DAY, MONTHS, VOC_MIN_MARGIN, VOC_TEMP_COEFF, resolve
 from .schema import Appliance, EvidenceItem, FIELD_LABELS, QuoteSpec
 
 # Labelled engineering assumptions
-SEASON_SUN_HOURS = {"december": 5.0, "august": 3.2}  # approximate; site data needed
 PERFORMANCE_RATIO = 0.70
 INVERTER_EFF = 0.90
 CHARGE_EFF = {"tubular": 0.80, "lifepo4": 0.95}
 DOD_DEFAULT = {"tubular": 0.5, "lifepo4": 0.8}
 POWER_FACTOR = 0.8
-VOC_MARGIN = 1.05
 
 SIM_START = 19.5  # 7:30 PM
 STEP_H = 0.25
 STEPS = 96
-PV_START, PV_END = 7.0, 18.5
 SUNRISE_MIN = int((24 + 7.0 - SIM_START) * 60)  # minutes from 19:30 to 07:00 = 690
 
 
@@ -57,23 +55,23 @@ def inverter_real_watts(watts=None, kva=None):
 
 
 def pv_daily_wh(panel_count, panel_watts, season):
-    return panel_count * panel_watts * SEASON_SUN_HOURS[season] * PERFORMANCE_RATIO
+    return panel_count * panel_watts * resolve(season).sun_hours * PERFORMANCE_RATIO
 
 
-def pv_at(hour, daily_wh):
+def pv_at(hour, daily_wh, start=7.0, end=18.5):
     h = hour % 24
-    if h < PV_START or h > PV_END:
+    if h < start or h > end:
         return 0.0
-    length = PV_END - PV_START
+    length = end - start
     peak = daily_wh * math.pi / (2 * length)
-    return peak * math.sin(math.pi * (h - PV_START) / length)
+    return peak * math.sin(math.pi * (h - start) / length)
 
 
 def load_at(appliances, hour):
     return sum(a.running_w * a.duty_cycle for a in appliances if is_on(a, hour))
 
 
-def simulate(nameplate_wh, floor_wh, charge_eff, daily_pv_wh, appliances):
+def simulate(nameplate_wh, floor_wh, charge_eff, daily_pv_wh, appliances, window=(7.0, 18.5)):
     """24 h state-of-charge simulation, 15-min steps, 19:30 to 19:30, battery full at start."""
     batt = nameplate_wh
     series = [{"time": clock(SIM_START), "soc_percent": 100.0, "pv_w": 0, "load_w": round(load_at(appliances, SIM_START)), "power_on": True}]
@@ -82,7 +80,7 @@ def simulate(nameplate_wh, floor_wh, charge_eff, daily_pv_wh, appliances):
     soc_at_sunset = None
     for i in range(STEPS):
         t = SIM_START + i * STEP_H
-        pv = pv_at(t + STEP_H / 2, daily_pv_wh)
+        pv = pv_at(t + STEP_H / 2, daily_pv_wh, *window)
         load = load_at(appliances, t)
         frac = 1.0
         if pv * INVERTER_EFF >= load:
@@ -103,7 +101,7 @@ def simulate(nameplate_wh, floor_wh, charge_eff, daily_pv_wh, appliances):
             off_hours += (1 - frac) * STEP_H
         t_end = t + STEP_H
         soc = batt / nameplate_wh * 100 if nameplate_wh else 0
-        if PV_START < (t_end % 24) <= PV_END + 1e-6:
+        if window[0] < (t_end % 24) <= window[1] + STEP_H:
             soc_at_sunset = max(soc_at_sunset or 0, soc)  # peak charge reached during daylight
         series.append({"time": clock(t_end), "soc_percent": round(soc, 1), "pv_w": round(pv),
                        "load_w": round(load), "power_on": on})
@@ -114,6 +112,55 @@ def simulate(nameplate_wh, floor_wh, charge_eff, daily_pv_wh, appliances):
         "hours_without_power": round(off_hours, 2),
         "full_by_sunset": soc_at_sunset is not None and soc_at_sunset >= 99.5,
         "min_soc": round(min(p["soc_percent"] for p in series), 1),
+    }
+
+
+def replay_year(nameplate_wh, floor_wh, charge_eff, array_w, appliances, where):
+    """Run the same battery through 365 real nights in a row. Charge carries over, so three grey
+    days hurt more than one. Starts full at 19:30 on 1 January; night n is followed by day n+1."""
+    loads = [load_at(appliances, SIM_START + i * STEP_H) for i in range(STEPS)]
+    mids = [(SIM_START + (i + 0.5) * STEP_H) % 24 for i in range(STEPS)]
+    batt, nights = nameplate_wh, []
+    for d in range(365):
+        # evening light belongs to today, everything after midnight to tomorrow
+        today, tomorrow = where.days[d], where.days[(d + 1) % 365]
+        sun = [(h * array_w * PERFORMANCE_RATIO, a, b) for h, a, b in (today, tomorrow)]
+        first_off, night_off, day_off = None, 0.0, 0.0
+        for i in range(STEPS):
+            wh, a, b = sun[0] if SIM_START + i * STEP_H < 24 else sun[1]
+            pv = pv_at(mids[i], wh, a, b) if wh else 0.0
+            load, frac = loads[i], 1.0
+            if pv * INVERTER_EFF >= load:
+                batt = min(nameplate_wh, batt + (pv - load / INVERTER_EFF) * charge_eff * STEP_H)
+            else:
+                need = (load - pv * INVERTER_EFF) / INVERTER_EFF * STEP_H
+                avail = batt - floor_wh
+                if need <= avail + 1e-9:
+                    batt -= need
+                else:
+                    frac, batt = max(0.0, avail / need), floor_wh
+            if frac < 0.999:
+                m = (i + frac) * STEP_H * 60
+                if m < SUNRISE_MIN:
+                    first_off = m if first_off is None else first_off
+                    night_off += (1 - frac) * STEP_H
+                else:
+                    day_off += (1 - frac) * STEP_H
+        nights.append((first_off, night_off, day_off))
+    dark = [n[0] is not None for n in nights]
+    streak = best = 0
+    for x in dark:
+        streak = streak + 1 if x else 0
+        best = max(best, streak)
+    by_month = [0] * 12
+    for d, x in enumerate(dark):
+        by_month[MONTH_OF_DAY[d]] += x
+    worst = max(range(12), key=lambda m: by_month[m])
+    return {
+        "dark_nights": sum(dark), "hours_off": round(sum(n[1] + n[2] for n in nights)),
+        "longest_streak": best, "by_month": by_month,
+        "worst_month": MONTHS[worst] if by_month[worst] else None, "worst_month_nights": by_month[worst],
+        "nights": [round(n[1], 1) if n[0] is not None else 0 for n in nights],
     }
 
 
@@ -174,25 +221,31 @@ def _unverified(id_, title, spec, names, why, needed, calc):
     )
 
 
-def check_string_voc(spec: QuoteSpec) -> EvidenceItem:
+def check_string_voc(spec: QuoteSpec, where=None) -> EvidenceItem:
+    where = where or resolve("bright").place
+    factor = where.voc_factor
     names = ["panel_voc", "panels_in_series", "pv_max_voc"]
     why = "If the string voltage exceeds the inverter's PV input limit, the solar charger can be permanently damaged and warranty voided."
     title = "Panel string voltage vs inverter PV limit"
     if spec.missing(names):
-        return _unverified("string_voc", title, spec, names, why, names, "String Voc = panel Voc × panels in series × 1.05.")
+        return _unverified("string_voc", title, spec, names, why, names, f"String Voc = panel Voc × panels in series × {factor:.2f} (cold-morning factor for {where.name}).")
     voc, n, limit = spec.v("panel_voc"), spec.v("panels_in_series"), spec.v("pv_max_voc")
     nominal = voc * n
-    margin = nominal * VOC_MARGIN
+    margin = nominal * factor
     status = "fail" if margin > limit else "pass"
-    calc = (f"{_fmt(voc)} V × {_fmt(n)} in series = {nominal:.1f} V nominal; × {VOC_MARGIN} margin = {margin:.1f} V "
-            f"vs {_fmt(limit)} V limit. (Module temperature in Lagos rarely drives Voc far above rated; "
-            f"the panel's temperature coefficient would refine this if given.)")
+    if factor > VOC_MIN_MARGIN:
+        reason = (f"Panels make more voltage in the cold. The coldest air in {where.name} in ten years was {where.t_min:.0f} °C, "
+                  f"which adds {VOC_TEMP_COEFF * 100:.1f}% per degree below 25 °C.")
+    else:
+        reason = f"{where.name} never gets cold enough to need more than the standard 5% margin (ten-year low {where.t_min:.0f} °C)."
+    calc = (f"{_fmt(voc)} V × {_fmt(n)} in series = {nominal:.1f} V nominal; × {factor:.2f} on the coldest morning = {margin:.1f} V "
+            f"vs {_fmt(limit)} V limit. {reason}")
     if status == "fail" and nominal > limit:
-        calc += f" Even without the margin, {nominal:.1f} V is over the limit."
+        calc += f" Even at 25 °C, {nominal:.1f} V is over the limit."
     return EvidenceItem(
         id="string_voc", title=title, status=status, vendor_specified=_vendor(spec, names), calculation=calc,
         equipment_allows={"limit": f"Max PV input {_fmt(limit)} V", "source": _src(spec, "pv_max_voc")},
-        why_it_matters=why, confidence=_confidence(spec, names, ["1.05 voltage margin"] if not nominal > limit else []),
+        why_it_matters=why, confidence=_confidence(spec, names, [f"{factor:.2f} cold-morning voltage factor"] if not nominal > limit else []),
         stated_backed=status == "fail" and all(spec.stated(x) for x in names))
 
 

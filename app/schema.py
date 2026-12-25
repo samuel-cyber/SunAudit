@@ -4,6 +4,8 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel
 from pydantic import Field as PydField
 
+Season = Literal["bright", "dim", "december", "august"]
+Location = Literal["lagos", "abuja", "sanjuan", "toronto"]
 Source = Literal["quote", "vendor_reply", "user", "assumed"]
 STATED_SOURCES = ("quote", "vendor_reply", "user")
 
@@ -22,7 +24,7 @@ SPEC_FIELDS = [
     "inverter_kva", "inverter_watts", "inverter_surge_watts", "system_voltage",
     "pv_max_voc", "mppt_min_v", "mppt_max_v", "mppt_max_input_current_a", "max_pv_power_w",
     "battery_count", "battery_voltage", "battery_ah", "battery_chemistry", "battery_dod_max",
-    "battery_model", "panel_count", "panel_watts", "panel_voc", "panel_vmp", "panel_isc",
+    "battery_model", "battery_kwh", "panel_count", "panel_watts", "panel_voc", "panel_vmp", "panel_isc",
     "panels_in_series", "price_naira", "promise_text", "warranty_text",
 ]
 
@@ -42,6 +44,7 @@ FIELD_LABELS = {
     "battery_chemistry": "Battery chemistry",
     "battery_dod_max": "Battery max depth of discharge",
     "battery_model": "Battery model",
+    "battery_kwh": "Battery size (kWh each)",
     "panel_count": "Number of panels",
     "panel_watts": "Panel rating (W)",
     "panel_voc": "Panel Voc (V)",
@@ -75,6 +78,7 @@ class QuoteSpec(BaseModel):
     battery_chemistry: Field = _f()  # "tubular" | "lifepo4"
     battery_dod_max: Field = _f()
     battery_model: Field = _f()
+    battery_kwh: Field = _f()  # one battery; how lithium is usually sold
     panel_count: Field = _f()
     panel_watts: Field = _f()
     panel_voc: Field = _f()
@@ -120,6 +124,27 @@ DEFAULT_APPLIANCES = {
 DEFAULT_SELECTION = ["fridge", "fans", "tv", "lights"]
 
 
+def _a(key, name, w, start, duty, hours):
+    return Appliance(key=key, name=name, running_w=w, start_multiplier=start, duty_cycle=duty, hours=hours)
+
+
+# What the power is for. Same rule: every figure is a labelled, editable assumption.
+SITES = {
+    "home": {"name": "Home", "blurb": "Family house", "when_off": "The fans stop, the fridge starts to warm, and the house is dark until morning.",
+             "apps": list(DEFAULT_APPLIANCES.values()), "selected": DEFAULT_SELECTION},
+    "shop": {"name": "Shop", "blurb": "Cold drinks, lights, POS", "when_off": "The chillers stop. Stock warms in a locked shop until someone opens up.",
+             "apps": [_a("chillers", "Drinks chiller", 350, 3, 0.5, [[0, 24]]), _a("freezer", "Chest freezer", 180, 3, 0.5, [[0, 24]]),
+                      _a("shoplights", "Shop lights", 80, 1, 1.0, [[7, 21]]), _a("shopfans", "2 fans", 110, 1, 1.0, [[8, 20]]),
+                      _a("pos", "POS, router, camera", 50, 1, 1.0, [[0, 24]])],
+             "selected": ["chillers", "freezer", "shoplights", "shopfans", "pos"]},
+    "warehouse": {"name": "Warehouse", "blurb": "Security, cameras, loading", "when_off": "The security lights and cameras go off with the stock still inside.",
+                  "apps": [_a("security", "Security lights", 200, 1, 1.0, [[18.5, 6.5]]), _a("cctv", "Cameras + router", 60, 1, 1.0, [[0, 24]]),
+                           _a("bay", "Loading bay lights", 200, 1, 1.0, [[8, 18]]), _a("bigfans", "2 industrial fans", 300, 2, 1.0, [[9, 17]]),
+                           _a("office", "Office laptop + printer", 150, 1, 1.0, [[8, 18]])],
+                  "selected": ["security", "cctv", "bay", "bigfans", "office"]},
+}
+
+
 def default_appliances(keys=None) -> list[Appliance]:
     keys = DEFAULT_SELECTION if keys is None else keys
     return [DEFAULT_APPLIANCES[k].model_copy(deep=True) for k in keys if k in DEFAULT_APPLIANCES]
@@ -141,7 +166,8 @@ class EvidenceItem(BaseModel):
 class AuditRequest(BaseModel):
     spec: QuoteSpec
     appliances: Optional[list[Appliance]] = None
-    season: Literal["december", "august"] = "december"
+    season: Season = "bright"
+    location: Location = "lagos"
 
 
 class ExtractRequest(BaseModel):
@@ -154,4 +180,5 @@ class VendorReplyRequest(BaseModel):
     spec: QuoteSpec
     reply_text: str
     appliances: Optional[list[Appliance]] = None
-    season: Literal["december", "august"] = "december"
+    season: Season = "bright"
+    location: Location = "lagos"

@@ -1,0 +1,118 @@
+{
+ "read_on": "25 December 2026",
+ "place": "Lagos",
+ "n": 9,
+ "voltage_limit_stated": 0,
+ "surge_stated": 0,
+ "surely_dark": 6,
+ "rows": [
+  {
+   "id": "A",
+   "kit": "2.5 kVA, 2 × 220 Ah tubular, 4 × 300 W",
+   "claim": "“24/7” for fridge, TV, fans, laptops, CCTV and bulbs",
+   "price": 1450000,
+   "verdict": "UNVERIFIED",
+   "headline": "Power runs out at 03:00",
+   "dark_min": 365,
+   "dark_max": 365,
+   "missing": 6,
+   "safety_stated": 0
+  },
+  {
+   "id": "B",
+   "kit": "2.5 kVA 24 V, 2 × 220 Ah tubular, 4 × 300 W",
+   "claim": "“all your” appliances: TV, laptop, fans, fridge",
+   "price": 2021300,
+   "verdict": "UNVERIFIED",
+   "headline": "Power runs out at 03:44",
+   "dark_min": 365,
+   "dark_max": 365,
+   "missing": 6,
+   "safety_stated": 0
+  },
+  {
+   "id": "C",
+   "kit": "2.5 kVA, 2 × 200 Ah, 6 × 180 W",
+   "claim": "TVs, 2-3 fans, freezer, pumping machine",
+   "price": 1620000,
+   "verdict": "UNVERIFIED",
+   "headline": "Power could run out as early as 02:53, or last the night",
+   "dark_min": 364,
+   "dark_max": 365,
+   "missing": 7,
+   "safety_stated": 0
+  },
+  {
+   "id": "D",
+   "kit": "3.5 kVA, 4 × 220 Ah tubular, 12 × 250 W",
+   "claim": "No appliance list given (tested on the default home)",
+   "price": 2530000,
+   "verdict": "UNVERIFIED",
+   "headline": "Battery lasts the full 24 hours",
+   "dark_min": 2,
+   "dark_max": 2,
+   "missing": 6,
+   "safety_stated": 0
+  },
+  {
+   "id": "E",
+   "kit": "3.5 kVA, 5 kWh lithium, 4 × 550 W",
+   "claim": "Lights, fans, TV, fridge",
+   "price": 2950000,
+   "verdict": "UNVERIFIED",
+   "headline": "Battery lasts the full 24 hours",
+   "dark_min": 12,
+   "dark_max": 12,
+   "missing": 6,
+   "safety_stated": 0
+  },
+  {
+   "id": "F",
+   "kit": "4 kW 24 V, 2 × 2.4 kWh lithium, 4 × 620 W",
+   "claim": "Lights, TV, fans, laptops",
+   "price": 3738295,
+   "verdict": "UNVERIFIED",
+   "headline": "Battery lasts the full 24 hours",
+   "dark_min": 5,
+   "dark_max": 5,
+   "missing": 6,
+   "safety_stated": 0
+  },
+  {
+   "id": "G",
+   "kit": "5 kW, 10 kWh lithium, 8 × 620 W",
+   "claim": "Fridge, freezer, TV, some AC",
+   "price": 4705534,
+   "verdict": "FAILS",
+   "headline": "Power runs out at 03:02",
+   "dark_min": 365,
+   "dark_max": 365,
+   "missing": 6,
+   "safety_stated": 0
+  },
+  {
+   "id": "H",
+   "kit": "5 kVA, 10 kWh lithium, 8 × 550 W",
+   "claim": "Lights, fans, TV, fridge and one AC",
+   "price": 4950000,
+   "verdict": "UNVERIFIED",
+   "headline": "Power runs out at 03:43",
+   "dark_min": 365,
+   "dark_max": 365,
+   "missing": 6,
+   "safety_stated": 0
+  },
+  {
+   "id": "I",
+   "kit": "10 kVA, 15 kWh lithium, 14 × 550 W",
+   "claim": "Full house and multiple ACs (tested with two)",
+   "price": 10950000,
+   "verdict": "UNVERIFIED",
+   "headline": "Power runs out at 02:28",
+   "dark_min": 365,
+   "dark_max": 365,
+   "missing": 6,
+   "safety_stated": 0
+  }
+ ]
+}

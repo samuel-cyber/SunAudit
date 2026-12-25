@@ -11,7 +11,7 @@ def test_demo1_fix_rewires_and_adds_batteries_and_passes_both_seasons():
     after = QuoteSpec(**r["spec_after"])
     ok, _ = _night_ok(after, default_appliances())
     assert ok
-    for season in ("december", "august"):
+    for season in ("bright", "dim"):
         assert audit(after, default_appliances(), season)["verdict"] != "FAILS"
 
 

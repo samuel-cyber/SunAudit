@@ -24,6 +24,7 @@ FIELD_HELP = {
     "battery_chemistry": "'tubular' (lead-acid/tubular/gel/AGM) or 'lifepo4' (lithium/LiFePO4)",
     "battery_dod_max": "manufacturer max depth of discharge as a fraction (90% -> 0.9)",
     "battery_model": "battery make/model name",
+    "battery_kwh": "energy of ONE battery in kWh, only if stated in kWh ('10kWh lithium' -> 10)",
     "panel_count": "number of solar panels",
     "panel_watts": "rating of ONE panel in watts",
     "panel_voc": "open-circuit voltage of ONE panel",
@@ -35,7 +36,7 @@ FIELD_HELP = {
     "warranty_text": "warranty terms",
 }
 
-PROMPT = """You read Nigerian solar installation quotes (often messy WhatsApp text).
+PROMPT = """You read solar installation quotes, mostly from Nigeria (often messy WhatsApp text).
 Return JSON: {"fields": {<field>: {"value": <number|string|null>, "snippet": <exact words copied from the text, or null>}}}
 Fields:
 %s

@@ -3,7 +3,7 @@ from app.demos import DEMO1_SPEC, DEMO3_SPEC
 from app.schema import default_appliances
 
 
-def sim(spec, season="december"):
+def sim(spec, season="bright"):
     s = spec
     nameplate, floor, _, _ = p.battery_energy(s.v("battery_count"), s.v("battery_voltage"), s.v("battery_ah"),
                                                s.v("battery_chemistry"), s.v("battery_dod_max"))
@@ -44,13 +44,13 @@ def test_demo3_no_power_off():
 
 def test_demo3_passes():
     from app.audit import audit
-    r = audit(DEMO3_SPEC, default_appliances(), "december")
+    r = audit(DEMO3_SPEC, default_appliances(), "bright")
     assert r["verdict"] == "PASSES STATED REQUIREMENTS", [(f["id"], f["status"]) for f in r["findings"]]
 
 
 def test_demo1_fails():
     from app.audit import audit
-    r = audit(DEMO1_SPEC, default_appliances(), "december")
+    r = audit(DEMO1_SPEC, default_appliances(), "bright")
     assert r["verdict"] == "FAILS"
     assert r["headline"].startswith("Power runs out at 04:")
 
@@ -58,8 +58,8 @@ def test_demo1_fails():
 def test_demo2_unverified_then_fails_after_reply():
     from app.audit import audit
     from app.demos import DEMO2_SPEC, demo2_reply_spec
-    assert audit(DEMO2_SPEC, default_appliances(), "december")["verdict"] == "UNVERIFIED"
-    after = audit(demo2_reply_spec(), default_appliances(), "december")
+    assert audit(DEMO2_SPEC, default_appliances(), "bright")["verdict"] == "UNVERIFIED"
+    after = audit(demo2_reply_spec(), default_appliances(), "bright")
     assert after["verdict"] == "FAILS"
     voc = next(f for f in after["findings"] if f["id"] == "string_voc")
     assert voc["status"] == "fail" and voc["stated_backed"]
