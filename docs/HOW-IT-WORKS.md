@@ -59,7 +59,7 @@ Each check returns the same four-part evidence card: what the vendor specified (
 
 | Check | Working for Demo 1 | Result |
 |---|---|---|
-| Panel string voltage vs PV limit | 49.5 V × 4 = 198.0 V; × 1.05 margin = 207.9 V vs 145 V | **FAIL** |
+| Panel string voltage vs PV limit | 49.5 V × 4 = 198.0 V; × 1.05 on the coldest Lagos morning = 207.9 V vs 145 V | **FAIL** |
 | String working voltage vs MPPT window | 41.6 V × 4 = 166.4 V, above the 60–145 V window | **FAIL** |
 | Array current vs MPPT input | MPPT current limit not stated | UNVERIFIED |
 | Array size vs inverter PV rating | max PV power not stated | UNVERIFIED |
@@ -82,7 +82,7 @@ Plain Python in `app/physics.py`, no AI. It runs 96 steps of 15 minutes from 19:
   - Nameplate = count × volts × Ah.
   - Floor = nameplate × (1 − depth of discharge).
   - DoD is the manufacturer's figure if stated, else 0.5 for tubular and 0.8 for LiFePO4.
-- **Solar:** a half-sine from 07:00 to 18:30. Its daily total = panels × W × sun hours × 0.70. Sun hours are 5.0 for December and 3.2 for August, both marked approximate.
+- **Solar:** a half-sine from local sunrise to sunset. Its daily total = panels × W × sun hours × 0.70. Sun hours come from NASA POWER daily records for 2025: in Lagos, 5.3 on a typical January day and 3.5 in July.
 - **Each step:**
   1. Load = running watts × duty cycle, for each appliance that's on.
   2. Solar serves the load first, through 90% inverter efficiency.
@@ -160,7 +160,7 @@ The 8 critical specs are battery Ah, battery chemistry, battery model, max PV in
 - every series/parallel wiring that keeps the string inside the inverter's limits,
 - a larger inverter, but only if the inverter checks failed.
 
-Candidates are sorted by size of change (battery 1, panel 0.5, rewire 0.25, inverter 3). Each is tested with the same physics. The first one that passes **both December and August** wins. Passing means no failed check, no power cut and a full battery by sunset.
+Candidates are sorted by size of change (battery 1, panel 0.5, rewire 0.25, inverter 3). Each is tested with the same physics. The first one that passes a typical day in **both the brightest and dimmest month** wins. Passing means no failed check, no power cut, a full battery by sunset, and no more than 36 dark nights in the replayed year.
 
 For Demo 1 it finds **"Rewire to 2S2P and add 2 batteries"**:
 
@@ -207,12 +207,22 @@ If key specs are missing (Demo 2 before the reply), it refuses to search and say
 | Assumption | Value | Where it shows |
 |---|---|---|
 | Depth of discharge (if not stated) | 0.5 tubular, 0.8 LiFePO4 | runtime finding, assumptions list |
-| Sun hours | 5.0 December, 3.2 August (approximate; site data needed) | season switch, assumptions |
+| Sun hours | NASA POWER daily data, 2025; Lagos 5.3 (January) to 3.5 (July) | month switch, year replay, assumptions |
 | Performance ratio | 0.70 | assumptions |
 | Inverter efficiency | 0.90 | assumptions |
 | Charge efficiency | 0.80 tubular, 0.95 LiFePO4 | assumptions |
 | Power factor (kVA → W) | 0.8 | inverter finding |
-| Voc safety margin | × 1.05 | string voltage finding |
+| Voc safety margin | × 1.05 in Lagos, × 1.13 in Toronto (0.3% per °C below 25 °C, ten-year low) | string voltage finding |
 | Default loads | fridge 120 W (40% duty, 3× start), AC 1100 W (70%, 3×), fans 110 W, TV 70 W, lights 50 W | appliance builder, all editable |
 
 **What it can't see:** the roof, shading, cable sizes, breakers, earthing, whether the equipment is genuine, battery age, or a full year of weather. SunAudit tests the quote as written. A site survey is still needed.
+
+## The year replay
+
+A battery that starts full can carry one night even if the panels never refill it, so one night proves little. SunAudit runs the same battery through all 365 nights of 2025 in 15-minute steps. Each evening starts with whatever charge the day before left behind.
+
+- **Dark night:** the battery reaches its safe floor before 07:00 while something still needs power.
+- **Fails** if that happens on more than 36 nights, one in ten, for every plausible battery.
+- **Sunlight on the panel** is worked out from NASA's horizontal figure with the Liu-Jordan method and the Erbs diffuse split (`app/climate.py`). `tools/check_against_pvlib.py` compares it with pvlib.
+
+`tests/test_year.py` checks the bundled weather against NASA's separately published monthly averages, and the first replayed night against the single-night simulation.

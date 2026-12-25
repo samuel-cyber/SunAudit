@@ -22,8 +22,9 @@ The buyer would only find this out after paying ₦3.1m. SunAudit finds it befor
 | Step | Click | What you should see | Why it matters |
 |---|---|---|---|
 | 1 | **"Promises 24/7 light"** | The quote is scanned and each value lights up in the text. The night plays out from 19:30. At **04:22** the screen goes dark, then **"Fails. Power runs out at 04:22"** stamps in, with "24/7 light" struck through. | The headline is one clock time a non-engineer understands. |
-| 2 | Open the **"Panel string voltage"** finding, then **Show the working** | `49.5 V × 4 in series = 198.0 V nominal; × 1.05 margin = 207.9 V vs 145 V limit`, next to the exact quote text it came from. | Every claim shows its maths and its source. Nothing is a black box. |
-| 3 | **Find the fix** | "**Rewire to 2S2P and add 2 batteries**". The curve morphs from the failing night to a passing one, in December and in August. | The buyer leaves with something to ask for, not just a "no". |
+| 2 | Open the **"Panel string voltage"** finding, then **Show the working** | `49.5 V × 4 in series = 198.0 V nominal; × 1.05 on the coldest morning = 207.9 V vs 145 V limit`, next to the exact quote text it came from. | Every claim shows its maths and its source. Nothing is a black box. |
+| 2b | Scroll to **The same system, through a real year** | A calendar of 365 nights, every one red. Then switch to **Shop**. | One night can be luck. A year can't. |
+| 3 | **Find the fix** | "**Rewire to 2S2P and add 2 batteries**". The curve morphs from the failing night to a passing one, and dark nights a year fall from 365 to 10. | The buyer leaves with something to ask for, not just a "no". |
 | 4 | **Send on WhatsApp** | A polite, ready-to-send message with the 3 questions that matter most. | The output works where Nigerian buyers already talk to vendors. |
 | 5 | **"Leaves out the specs"** | The quote says only "5kva inverter, 2 batteries, 4 panels". SunAudit doesn't guess. It shows a **range** ("could run out as early as 23:23, or last the night") as an amber band on the chart. | Unknowns stay unknown. That honesty is the point of the product. |
 | 6 | On that demo: **Use the sample vendor reply → Update the audit** | UNVERIFIED → **FAILS**. The vendor's own answer reveals the same 198 V wiring problem. | Asking the right question turns a vague quote into a testable one. |
@@ -45,6 +46,6 @@ Existing tools ask you to pick components from dropdowns and tell you whether th
 
 ## Honest limits
 
-It checks the quote as written. It can't see the roof, shading, cable sizes or whether the equipment is genuine. It models one typical day per season, not a full weather year. These limits are shown in the app, not hidden.
+It checks the quote as written. It can't see the roof, shading, cable sizes or whether the equipment is genuine. It assumes no grid power, and uses 2025 satellite weather. These limits are shown in the app, not hidden.
 
 More detail: [How SunAudit works](HOW-IT-WORKS.md).
