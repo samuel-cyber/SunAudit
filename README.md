@@ -17,7 +17,7 @@ A Lagos-style quote promises "24/7 light" for ₦3.1m (about US$2,200):
 ![A real year, night by night](docs/year.png)
 
 ## What we found in the market
-We audited **9 solar packages advertised online in Nigeria**, using the appliances each advert lists:
+We audited **9 solar packages advertised online in Nigeria**, using the appliances each advert lists, at our default sizes and hours:
 - **6 of 9 go dark almost every night** on solar and battery alone.
 - **0 of 9** state the inverter's panel-voltage limit, the number that keeps it from being damaged.
 - The result holds if every appliance uses 25% less power (still 6 of 9). At half the power it drops to 1 of 9.
@@ -32,7 +32,7 @@ One advert listed no appliances, so it got the default home. Sellers' names are 
 | San Juan | -0.5% | -9.0% |
 | Toronto | -0.6% | -16.1% |
 
-[pvlib](https://pvlib-python.readthedocs.io) is an independent open-source solar model that works hour by hour. Over a year our sunlight matches it within 1% (worst single month: 6.2%, in Toronto). Our energy figure is cautious on purpose. Reproduce with `pip install pvlib pandas && python tools/check_against_pvlib.py`.
+[pvlib](https://pvlib-python.readthedocs.io) is an independent open-source solar model that works hour by hour. Over a year our sunlight matches it within 1% (worst single month: 6.2%, in Toronto). This checks the sunlight input, not the whole battery simulation, which still needs testing against real homes. Our energy figure is cautious on purpose. Reproduce with `pip install pvlib pandas && python tools/check_against_pvlib.py`.
 
 ## Features
 - **The reveal.** The night plays from 19:30, and the screen goes dark at the minute the battery does.
@@ -45,7 +45,7 @@ One advert listed no appliances, so it got the default home. Sellers' names are 
 - **Already paid?** Turns the audit into a written complaint, citing section 122 of Nigeria's consumer protection act (FCCPA 2018) where it applies.
 - **Reads text or a screenshot,** including batteries sold in kWh. Share cards, share links and an A4 engineering report.
 
-**AI only reads; it never judges.** Gemini turns a messy message into fields. In pasted text, any value whose exact words aren't there is dropped. Every verdict comes from plain Python you can read and test.
+**AI only reads; it never judges.** Gemini turns a messy message into fields. In pasted text, any value whose exact words aren't there is dropped. Values read from a screenshot can't be checked that way, so compare them with the picture. Every verdict comes from plain Python you can read and test.
 
 ## The rules
 | Check | Formula | Result |
