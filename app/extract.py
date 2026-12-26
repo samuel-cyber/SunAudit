@@ -2,9 +2,15 @@
 anything without an exact supporting snippet in the text is dropped."""
 import base64
 import json
+import logging
 import os
+import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
+from . import basic_reader
 from .schema import FIELD_LABELS, SPEC_FIELDS, Field, QuoteSpec
+
+log = logging.getLogger("uvicorn.error")
 
 NUMERIC = set(SPEC_FIELDS) - {"battery_chemistry", "battery_model", "promise_text", "warranty_text"}
 
@@ -64,22 +70,60 @@ def _client():
     return genai.Client(api_key=key)
 
 
+# Fast current models first; GEMINI_MODEL, if set, is tried as well.
+MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash"]
+STAGGER_S = 4          # start the next model if the first hasn't answered by then
+TEXT_LIMIT_S, IMAGE_LIMIT_S = 14, 30
+_pool = ThreadPoolExecutor(max_workers=8)
+
+
+def _call(client, model, parts, limit_s):
+    from google.genai import types
+    cfg = dict(response_mime_type="application/json", temperature=0,
+               http_options=types.HttpOptions(timeout=max(10, limit_s) * 1000, retry_options=types.HttpRetryOptions(attempts=1)))
+    if "2.5" in model:
+        cfg["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+    resp = client.models.generate_content(model=model, contents=parts, config=types.GenerateContentConfig(**cfg))
+    data = json.loads(resp.text)
+    if not isinstance(data, dict):
+        raise ValueError("not an object")
+    return data.get("fields", data)
+
+
 def _ask(text: str, extra: str = "", image_b64=None, image_mime=None) -> dict:
+    """First good answer wins, with a hard limit so nobody is left waiting."""
     client = _client()
     from google.genai import types
-    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
     fields = "\n".join(f"- {k}: {FIELD_HELP[k]}" for k in SPEC_FIELDS)
     parts = [PROMPT % fields + extra + "\n\nTEXT:\n" + text]
     if image_b64:
         parts.append(types.Part.from_bytes(data=base64.b64decode(image_b64), mime_type=image_mime or "image/png"))
+    limit = IMAGE_LIMIT_S if image_b64 else TEXT_LIMIT_S
+    queue = list(dict.fromkeys(MODELS + [m for m in [os.environ.get("GEMINI_MODEL")] if m]))
+    start, running, last = time.monotonic(), set(), "timeout"
+    while time.monotonic() - start < limit and (queue or running):
+        if queue:
+            running.add(_pool.submit(_call, client, queue.pop(0), parts, limit))
+        left = limit - (time.monotonic() - start)
+        done, running = wait(running, timeout=max(0, min(left, STAGGER_S if queue else left)), return_when=FIRST_COMPLETED)
+        for f in done:
+            if f.exception() is None:
+                return f.result()
+            last = type(f.exception()).__name__
+            log.warning("Gemini call failed: %s", str(f.exception())[:300])
+    raise ExtractionError(f"The AI quote reader couldn't answer in time ({last}). Paste the quote as text, or use a sample quote.")
+
+
+def _ask_or_basic(text: str, **kw):
+    """Gemini, or the built-in pattern reader if Gemini can't answer. Returns (fields, reader)."""
     try:
-        resp = client.models.generate_content(
-            model=model, contents=parts,
-            config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0))
-        data = json.loads(resp.text)
-    except Exception as e:  # network, quota, bad JSON
-        raise ExtractionError(f"The AI quote reader couldn't process this right now ({type(e).__name__}). Try again, or use a demo quote.")
-    return data.get("fields", data) if isinstance(data, dict) else {}
+        return _ask(text, **kw), "gemini"
+    except ExtractionError as e:
+        fields = basic_reader.read(text) if text.strip() else {}
+        if len(fields) < 2:
+            raise
+        log.warning("Using the built-in reader: %s", e)
+        return fields, "basic"
 
 
 def _norm(s: str) -> str:
@@ -117,10 +161,12 @@ def _fields_from(raw: dict, text: str, source: str, require_snippet_in_text: boo
     return out
 
 
-def extract_quote(text: str, image_b64=None, image_mime=None) -> QuoteSpec:
-    raw = _ask(text, image_b64=image_b64, image_mime=image_mime)
+def extract_quote(text: str, image_b64=None, image_mime=None):
+    """Returns (spec, reader)."""
+    raw, reader = _ask_or_basic(text, image_b64=image_b64, image_mime=image_mime)
     # With an image, snippets come from the image, so they can't be checked against the pasted text.
-    return QuoteSpec(**_fields_from(raw, text, "quote", require_snippet_in_text=not image_b64))
+    check = reader == "basic" or not image_b64
+    return QuoteSpec(**_fields_from(raw, text, "quote", require_snippet_in_text=check)), reader
 
 
 def diff_specs(old: QuoteSpec, new: QuoteSpec) -> list:
@@ -134,7 +180,7 @@ def diff_specs(old: QuoteSpec, new: QuoteSpec) -> list:
 
 def merge_vendor_reply(spec: QuoteSpec, reply_text: str):
     context = "\nContext: this is the vendor's REPLY to questions about an earlier quote. Only return values stated in the reply."
-    raw = _ask(reply_text, extra=context)
+    raw, _ = _ask_or_basic(reply_text, extra=context)
     updates = _fields_from(raw, reply_text, "vendor_reply", require_snippet_in_text=True)
     new = spec.model_copy(deep=True)
     for name, f in updates.items():

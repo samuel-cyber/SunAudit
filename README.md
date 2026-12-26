@@ -45,7 +45,7 @@ One advert listed no appliances, so it got the default home. Sellers' names are 
 - **Already paid?** Turns the audit into a written complaint, citing section 122 of Nigeria's consumer protection act (FCCPA 2018) where it applies.
 - **Reads text or a screenshot,** including batteries sold in kWh. Share cards, share links and an A4 engineering report.
 
-**AI only reads; it never judges.** Gemini turns a messy message into fields. In pasted text, any value whose exact words aren't there is dropped. Values read from a screenshot can't be checked that way, so compare them with the picture. Every verdict comes from plain Python you can read and test.
+**AI only reads; it never judges.** Gemini turns a messy message into fields. In pasted text, any value whose exact words aren't there is dropped. Values read from a screenshot can't be checked that way, so compare them with the picture. If Gemini is slow or down, a built-in pattern reader handles pasted text instead, under the same exact-words rule. Every verdict comes from plain Python you can read and test.
 
 ## The rules
 | Check | Formula | Result |

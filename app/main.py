@@ -55,10 +55,10 @@ def extract(req: ExtractRequest):
     if not req.text.strip() and not req.image_base64:
         raise HTTPException(400, "Paste the quote text first.")
     try:
-        spec = extract_quote(req.text, req.image_base64, req.image_mime)
+        spec, reader = extract_quote(req.text, req.image_base64, req.image_mime)
     except ExtractionError as e:
         raise HTTPException(503, str(e))
-    return {"spec": spec.model_dump()}
+    return {"spec": spec.model_dump(), "reader": reader}
 
 
 @app.post("/api/vendor-reply")

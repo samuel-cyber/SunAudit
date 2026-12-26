@@ -177,6 +177,7 @@ function sunaudit() {
         const r = await this.post('/api/extract', { text: this.quoteText, image_base64: this.imageData, image_mime: this.imageMime });
         this.spec = r.spec;
         await this.runAudit({ reveal: true });
+        if (r.reader === 'basic') this.toast('Gemini was slow, so the built-in reader was used. Check the values it found.');
       } catch (e) { this.error = e.message; }
       this.loading = false;
     },
@@ -331,7 +332,7 @@ function sunaudit() {
       this.t = this.endIdx(); this.clipIdx = STEPS; this.clockText = clockAt(this.t);
       this.lightsOff = this.mode() === 'out'; this.stamped = true; this.revealRunning = false; this.phase = 'idle';
       document.querySelectorAll('.quote-text mark').forEach(m => m.classList.add('lit'));
-      const s = document.getElementById('promise-strike'); if (s && this.result.verdict !== 'PASSES STATED REQUIREMENTS') s.style.setProperty('--s', 1);
+      const s = document.getElementById('promise-strike'); if (s && this.result.verdict === 'FAILS') s.style.setProperty('--s', 1);
     },
     playReveal() {
       this.killReveal();
@@ -386,7 +387,7 @@ function sunaudit() {
       // 4. verdict stamp
       tl.call(() => { this.stamped = true; });
       tl.fromTo('#verdict-body', { opacity: 0, scale: 1.12 }, { opacity: 1, scale: 1, duration: 0.45, ease: 'back.out(2)' });
-      tl.to('#promise-strike', { '--s': this.result.verdict === 'PASSES STATED REQUIREMENTS' ? 0 : 1, duration: 0.35, ease: 'power2.out' }, '-=0.1');
+      tl.to('#promise-strike', { '--s': this.result.verdict === 'FAILS' ? 1 : 0, duration: 0.35, ease: 'power2.out' }, '-=0.1');
       tl.add(() => this.countUp(), '<');
       tl.to(q('.reveal-finding'), { opacity: 1, y: 0, duration: 0.35, stagger: 0.05, ease: 'power2.out' }, '-=0.2');
       if (mode === 'dawn' && this.result.verdict === 'PASSES STATED REQUIREMENTS') {
